@@ -9,6 +9,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Drink Menu</title>
     <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/mystery-drink.css">
+    <script src="/js/mystery-drink.js" defer></script>
     <script src="/js/client.js" defer></script>
 </head>
 <body data-page="menu">
@@ -16,7 +18,7 @@
         <a class="logo" href="/" aria-label="Drink menu">Menu</a>
         <nav class="nav-links" aria-label="Main">
             <a class="nav-link" href="/orders">Orders</a>
-            <a class="nav-link" href="/manager">Manager</a>
+            <!-- <a class="nav-link" href="/manager">Manager</a> -->
             <a href="/checkout" class="checkout-btn">
                 <span>Checkout</span>
                 <span id="cart-count" class="cart-badge" aria-label="0 items in order">0</span>
@@ -65,7 +67,18 @@
                     <p class="eyebrow">Explore the menu</p>
                     <h1 id="heading-<%= menuCategories.indexOf(cat) %>" tabindex="-1"><%= cat %></h1>
                     <div class="item-list">
-                        <% const categoryItems = menuItems.filter(function(item) { return item.category === cat; }); %>
+                        <% const categoryItems = menuItems.filter(item =>
+                            item.category === cat &&
+                            !(cat === 'Seasonal' && item.name.trim().toLowerCase() === 'mystery drink')
+                        ); %>
+
+                        <% if (cat === 'Seasonal') { %>
+                            <button type="button" id="open-mystery-drink" class="item-card mystery-card">
+                                <strong>Mystery Drink</strong>
+                                <span>Spin to choose your drink and toppings</span>
+                                <span class="item-price">$<%= (mysteryPriceCents / 100).toFixed(2) %></span>
+                            </button>
+                        <% } %>
                         <% if (categoryItems.length > 0) { %>
                             <% categoryItems.forEach(function(item) {
                                 const itemId = item.menu_item_id || item.id;
@@ -97,7 +110,7 @@
                                     </div>
                                 </article>
                             <% }); %>
-                        <% } else { %>
+                        <% } else if (cat !== 'Seasonal') { %>
                             <p class="no-items">No drinks found in this category.</p>
                         <% } %>
                     </div>
@@ -122,6 +135,27 @@
             </div>
         </aside>
     </main>
+
+    <dialog id="mystery-dialog" class="customization-dialog mystery-dialog" aria-labelledby="mystery-heading">
+        <div class="dialog-heading">
+            <h2 id="mystery-heading">Mystery Drink</h2>
+            <form method="dialog">
+                <button class="dialog-close" aria-label="Close Mystery Drink">×</button>
+            </form>
+        </div>
+
+        <p id="mystery-step"></p>
+
+        <div class="mystery-wheel-wrap" aria-hidden="true">
+            <div class="mystery-pointer"></div>
+            <div id="mystery-wheel" class="mystery-wheel"></div>
+        </div>
+
+        <ol id="mystery-options" class="mystery-options" aria-label="Wheel options"></ol>
+        <p id="mystery-status" role="status" aria-atomic="true"></p>
+        <ul id="mystery-results" aria-label="Spin results"></ul>
+        <button type="button" id="mystery-spin" class="checkout-btn">Spin</button>
+    </dialog>
 
     <dialog id="customization-dialog" class="customization-dialog" aria-labelledby="dialog-item-name">
         <form id="customization-form" class="customization-form">

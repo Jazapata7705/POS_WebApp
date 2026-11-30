@@ -105,6 +105,13 @@
         .quick-cash button { flex: 1; padding: 0.5rem; font-weight: 700; border: 1px solid #ccc; background: #f8f9fa; border-radius: 6px; cursor: pointer; }
         .change-due { font-size: 1.15rem; font-weight: 700; margin-top: 0.75rem; }
         .payment-error { color: #dc3545; font-weight: 600; min-height: 1.2rem; margin-top: 0.5rem; }
+        .rewards-lookup-btn { border: 1px solid #ccc; border-radius: 8px; padding: 0.55rem 0.8rem; background: #f8f9fa; font-weight: 700; cursor: pointer; }
+        .rewards-copy, .rewards-feedback, .rewards-account-info { line-height: 1.5; }
+        .rewards-feedback { min-height: 1.5rem; color: #245b32; }
+        .rewards-account-info { padding: 0.75rem; border: 1px solid #d8e3ea; border-radius: 8px; background: #f6fafc; }
+        .rewards-email { width: 100%; box-sizing: border-box; padding: 0.7rem; font-size: 1rem; border: 1px solid #aaa; border-radius: 6px; }
+        .rewards-redemption { margin-top: 0.75rem; }
+        .rewards-redemption input { width: 6rem; padding: 0.5rem; font-size: 1rem; }
 
         .search-bar { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
         .search-bar input { flex: 1; padding: 0.7rem 0.9rem; font-size: 1rem; border: 2px solid #ccc; border-radius: 8px; background: #fff; }
@@ -121,6 +128,7 @@
         <div class="daily-tracker">
             Total Orders Today: <span id="dailyOrderCount"><%= todayCount %></span>
         </div>
+        <button type="button" class="rewards-lookup-btn" onclick="openRewardsLookup()">Rewards lookup</button>
         <button type="button" class="cashier-accessibility-toggle" id="cashier-accessibility-toggle"
                 aria-expanded="false" aria-controls="cashier-accessibility-panel">
             Accessibility
@@ -204,6 +212,41 @@
             <button type="button" class="submit-btn" onclick="openPayment()">Checkout</button>
         </div>
     </div>
+
+    <dialog class="payment-dialog" id="rewardsDialog" aria-labelledby="rewardsTitle">
+        <section class="modal-content">
+            <div class="modal-header">
+                <h3 id="rewardsTitle" style="margin: 0;">Rewards</h3>
+                <button type="button" class="modal-close" aria-label="Close rewards lookup" onclick="closeRewardsDialog()">×</button>
+            </div>
+            <p class="rewards-copy">Check or create a rewards account with the customer's email. Earn 10 points per dollar paid; 500 points redeem one free drink.</p>
+            <form id="rewardsLookupForm" novalidate>
+                <label for="rewardsEmail" style="font-weight: 600;">Customer email</label>
+                <input class="rewards-email" id="rewardsEmail" type="email" autocomplete="email" maxlength="254" required>
+                <div class="modal-footer">
+                    <button type="submit" class="modal-add-btn" id="lookupRewardsBtn">Look up email</button>
+                </div>
+            </form>
+            <p class="rewards-feedback" id="rewardsFeedback" role="status" aria-live="polite" aria-atomic="true"></p>
+            <section class="rewards-account-info" id="rewardsAccountPanel" hidden aria-live="polite">
+                <strong id="rewardsBalanceText"></strong>
+                <div class="rewards-redemption" id="rewardsRedemptionPanel" hidden>
+                    <label for="rewardsRedeemCount" style="font-weight: 600;">Free drinks to redeem</label>
+                    <input id="rewardsRedeemCount" type="number" min="0" step="1" value="0">
+                    <p id="rewardsPreview"></p>
+                    <p>Each reward is applied to the cheapest drink in the order.</p>
+                </div>
+            </section>
+            <section id="rewardsNotFound" hidden>
+                <p>No rewards account was found for that email. Create an email-only rewards account?</p>
+                <button type="button" class="modal-add-btn" id="createRewardsAccountBtn">Create rewards account</button>
+            </section>
+            <div class="modal-footer">
+                <button type="button" class="modal-cancel-btn" id="skipRewardsBtn" onclick="skipRewards()">Continue without rewards</button>
+                <button type="button" class="modal-add-btn" id="continueRewardsBtn" onclick="continueRewards()">Continue to payment</button>
+            </div>
+        </section>
+    </dialog>
 
     <!-- Payment Dialog (native dialog: focus trap + Escape handled by the browser) -->
     <dialog class="payment-dialog" id="paymentDialog" aria-labelledby="paymentTitle">
@@ -384,7 +427,7 @@
 
         document.addEventListener('keydown', e => {
             const typing = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
-            const modalOpen = !modalOverlay.hidden || paymentDialog.open;
+            const modalOpen = !modalOverlay.hidden || paymentDialog.open || document.getElementById('rewardsDialog').open;
             if (e.key === '/' && !typing && !modalOpen) {
                 e.preventDefault();
                 searchInput.focus();
@@ -580,6 +623,7 @@
 
         // ---------- Payment ----------
         const paymentDialog = document.getElementById('paymentDialog');
+        const rewardsDialog = document.getElementById('rewardsDialog');
         const cashInput = document.getElementById('cashTendered');
         const paymentSubmit = document.getElementById('paymentSubmit');
         const paymentError = document.getElementById('paymentError');
@@ -587,6 +631,9 @@
         let paymentMethod = 'cash';
         let dueCents = 0;
         let paying = false;
+        let rewardsCheckout = false;
+        let selectedRewardsAccount = null;
+        let rewardsRedeemCount = 0;
 
         const money = cents => '$' + (cents / 100).toFixed(2);
 
@@ -631,7 +678,182 @@
                 return;
             }
 
-            dueCents = cart.reduce((sum, item) => sum + Math.round(item.price * 100) * item.quantity, 0);
+            openRewards(true);
+        }
+
+        function openRewardsLookup() {
+            openRewards(false);
+        }
+
+        function openRewards(forCheckout) {
+            rewardsCheckout = forCheckout;
+            selectedRewardsAccount = null;
+            rewardsRedeemCount = 0;
+            document.getElementById('rewardsEmail').value = '';
+            document.getElementById('rewardsFeedback').textContent = '';
+            document.getElementById('rewardsAccountPanel').hidden = true;
+            document.getElementById('rewardsNotFound').hidden = true;
+            document.getElementById('rewardsRedemptionPanel').hidden = true;
+            document.getElementById('rewardsRedeemCount').value = '0';
+            document.getElementById('skipRewardsBtn').hidden = !forCheckout;
+            document.getElementById('continueRewardsBtn').hidden = !forCheckout;
+            document.getElementById('continueRewardsBtn').disabled = forCheckout;
+            rewardsDialog.showModal();
+            document.getElementById('rewardsEmail').focus();
+        }
+
+        function showRewardsAccount(account, created = false) {
+            selectedRewardsAccount = account;
+            rewardsRedeemCount = 0;
+            document.getElementById('rewardsNotFound').hidden = true;
+            document.getElementById('rewardsAccountPanel').hidden = false;
+            document.getElementById('rewardsBalanceText').textContent =
+                `${account.email}: ${account.pointsBalance} points. ` +
+                (account.pointsBalance >= 500
+                    ? `${Math.floor(account.pointsBalance / 500)} free drink${account.pointsBalance >= 1000 ? 's' : ''} available.`
+                    : `${500 - account.pointsBalance} points until a free drink.`);
+            document.getElementById('rewardsFeedback').textContent = created ? 'Rewards account created.' : 'Rewards account found.';
+            document.getElementById('continueRewardsBtn').hidden = false;
+            document.getElementById('continueRewardsBtn').disabled = false;
+            updateRewardsRedemption();
+        }
+
+        function maxRewardsRedemptions() {
+            if (!rewardsCheckout || !selectedRewardsAccount) return 0;
+            const drinksInCart = cart.reduce((sum, item) => sum + item.quantity, 0);
+            return Math.min(Math.floor(selectedRewardsAccount.pointsBalance / 500), drinksInCart);
+        }
+
+        function rewardsDiscountForCart(count) {
+            if (count <= 0) return 0;
+            const prices = cart.flatMap(item => Array(item.quantity).fill(Math.round(item.price * 100)));
+            return prices.sort((a, b) => a - b).slice(0, count).reduce((sum, price) => sum + price, 0);
+        }
+
+        function updateRewardsRedemption() {
+            const panel = document.getElementById('rewardsRedemptionPanel');
+            const input = document.getElementById('rewardsRedeemCount');
+            const maximum = maxRewardsRedemptions();
+            panel.hidden = !rewardsCheckout || maximum === 0;
+            input.max = String(maximum);
+            rewardsRedeemCount = Math.min(Math.max(0, Math.floor(Number(input.value) || 0)), maximum);
+            input.value = String(rewardsRedeemCount);
+
+            if (rewardsCheckout && selectedRewardsAccount) {
+                const discountCents = rewardsDiscountForCart(rewardsRedeemCount);
+                const cartTotalCents = cart.reduce((sum, item) => sum + Math.round(item.price * 100) * item.quantity, 0);
+                document.getElementById('rewardsPreview').textContent = rewardsRedeemCount
+                    ? `${rewardsRedeemCount} free drink${rewardsRedeemCount === 1 ? '' : 's'}: ${money(discountCents)} off. New total: ${money(cartTotalCents - discountCents)}.`
+                    : `Order total: ${money(cartTotalCents)}.`;
+            }
+        }
+
+        document.getElementById('rewardsRedeemCount').addEventListener('input', updateRewardsRedemption);
+
+        document.getElementById('rewardsLookupForm').addEventListener('submit', async event => {
+            event.preventDefault();
+            const email = document.getElementById('rewardsEmail').value.trim();
+            const feedback = document.getElementById('rewardsFeedback');
+            const lookupButton = document.getElementById('lookupRewardsBtn');
+            selectedRewardsAccount = null;
+            rewardsRedeemCount = 0;
+            document.getElementById('rewardsAccountPanel').hidden = true;
+            document.getElementById('rewardsRedemptionPanel').hidden = true;
+            document.getElementById('continueRewardsBtn').hidden = !rewardsCheckout;
+            document.getElementById('continueRewardsBtn').disabled = rewardsCheckout;
+            feedback.textContent = '';
+            document.getElementById('rewardsNotFound').hidden = true;
+            lookupButton.disabled = true;
+
+            try {
+                const response = await fetch('/api/rewards/lookup', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    feedback.textContent = data.error || 'Could not look up that email.';
+                } else if (!data.account) {
+                    selectedRewardsAccount = null;
+                    document.getElementById('rewardsAccountPanel').hidden = true;
+                    document.getElementById('continueRewardsBtn').hidden = true;
+                    document.getElementById('rewardsNotFound').hidden = false;
+                    feedback.textContent = '';
+                } else {
+                    document.getElementById('rewardsEmail').value = data.account.email;
+                    showRewardsAccount(data.account);
+                }
+            } catch (err) {
+                feedback.textContent = 'Network error looking up rewards.';
+            } finally {
+                lookupButton.disabled = false;
+            }
+        });
+
+        document.getElementById('createRewardsAccountBtn').addEventListener('click', async () => {
+            const feedback = document.getElementById('rewardsFeedback');
+            const button = document.getElementById('createRewardsAccountBtn');
+            button.disabled = true;
+            feedback.textContent = '';
+
+            try {
+                const response = await fetch('/api/rewards/accounts', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: document.getElementById('rewardsEmail').value.trim() })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    feedback.textContent = data.error || 'Could not create the rewards account.';
+                } else {
+                    document.getElementById('rewardsEmail').value = data.account.email;
+                    showRewardsAccount(data.account, data.created);
+                }
+            } catch (err) {
+                feedback.textContent = 'Network error creating rewards account.';
+            } finally {
+                button.disabled = false;
+            }
+        });
+
+        function closeRewardsDialog() {
+            if (rewardsCheckout) {
+                skipRewards();
+            } else {
+                rewardsDialog.close();
+                selectedRewardsAccount = null;
+                rewardsRedeemCount = 0;
+            }
+        }
+
+        function skipRewards() {
+            rewardsDialog.close();
+            selectedRewardsAccount = null;
+            rewardsRedeemCount = 0;
+            if (rewardsCheckout) proceedToPayment();
+            rewardsCheckout = false;
+        }
+
+        function continueRewards() {
+            rewardsDialog.close();
+            if (rewardsCheckout) proceedToPayment();
+            else {
+                selectedRewardsAccount = null;
+                rewardsRedeemCount = 0;
+            }
+            rewardsCheckout = false;
+        }
+
+        rewardsDialog.addEventListener('cancel', event => {
+            event.preventDefault();
+            closeRewardsDialog();
+        });
+
+        function proceedToPayment() {
+
+            dueCents = cart.reduce((sum, item) => sum + Math.round(item.price * 100) * item.quantity, 0)
+                - rewardsDiscountForCart(rewardsRedeemCount);
             document.getElementById('paymentDue').innerText = money(dueCents);
 
             document.getElementById('quickCash').innerHTML = quickCashAmounts(dueCents)
@@ -693,7 +915,13 @@
                 const response = await fetch('/api/orders', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ items: cart, payment })
+                    body: JSON.stringify({
+                        items: cart,
+                        payment,
+                        rewards: selectedRewardsAccount
+                            ? { email: selectedRewardsAccount.email, redeemCount: rewardsRedeemCount }
+                            : null
+                    })
                 });
 
                 const data = await response.json().catch(() => ({}));
@@ -709,11 +937,16 @@
 
                 const statusEl = document.getElementById('statusMessage');
                 statusEl.style.color = '#28a745';
+                const rewardsStatus = data.rewards
+                    ? ` ${data.rewards.drinksRedeemed} free drink${data.rewards.drinksRedeemed === 1 ? '' : 's'}; ${data.rewards.pointsEarned} points earned, balance ${data.rewards.pointsBalance}.`
+                    : '';
                 statusEl.innerText = payment.method === 'cash'
-                    ? `Order #${data.orderId} paid. Change due: ${money(data.changeCents)}`
-                    : `Order #${data.orderId} paid by card. Approved.`;
+                    ? `Order #${data.orderId} paid. Change due: ${money(data.changeCents)}.${rewardsStatus}`
+                    : `Order #${data.orderId} paid by card. Approved.${rewardsStatus}`;
 
                 cart = [];
+                selectedRewardsAccount = null;
+                rewardsRedeemCount = 0;
                 renderCart();
                 paying = false;
                 paymentDialog.close();

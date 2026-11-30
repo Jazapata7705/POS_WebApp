@@ -1411,6 +1411,22 @@ html[data-kiosk-text-size]:not([data-kiosk-text-size="100"]) .cart-sidebar {
     position: static;
 }
 
+/* Single-column layout for larger accessibility text sizes */
+html:is(
+    [data-kiosk-text-size="175"],
+    [data-kiosk-text-size="200"]
+) body[data-page="menu"] .main-layout-with-sidebar {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+html:is(
+    [data-kiosk-text-size="175"],
+    [data-kiosk-text-size="200"]
+) body[data-page="menu"] .cart-sidebar {
+    position: static;
+    width: 100%;
+}
+
 @media (max-width: 520px) {
     :where(body[data-page="menu"], body[data-page="checkout"]) .navbar,
     :where(body[data-page="menu"], body[data-page="checkout"]) .menu-category-nav {
@@ -1488,6 +1504,13 @@ html[data-kiosk-high-contrast] .item-card.sold-out {
 html[data-kiosk-high-contrast] #kiosk-high-contrast {
     background: var(--blue-dark);
     color: #fff;
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+}
+
+html[data-kiosk-high-contrast] #kiosk-high-contrast {
+    text-decoration: underline;
+    font-weight: 800;
 }
 
 :is(body[data-page="menu"], body[data-page="checkout"])
@@ -1770,8 +1793,10 @@ body[data-page="menu"] .item-select:focus-visible {
 }
 
 /* customer view buttons editing spacing */
-.main-layout-with-sidebar {
-    grid-template-columns: minmax(0, 1fr) 340px;
+@media (min-width: 821px) {
+    .main-layout-with-sidebar {
+        grid-template-columns: minmax(0, 1fr) 340px;
+    }
 }
 
 .cart-item-row .quantity-controls {
@@ -1780,4 +1805,21 @@ body[data-page="menu"] .item-select:focus-visible {
 
 .cart-item-row .quantity-controls button {
     padding-inline: 10px;
+}
+
+/* Customer kiosk reduced-motion accessibility */
+@media (prefers-reduced-motion: reduce) {
+    :is(body[data-page="menu"], body[data-page="checkout"]) * {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto !important;
+    }
+
+    body[data-page="menu"] .category-card:hover,
+    body[data-page="menu"] .item-card:hover,
+    body[data-page="menu"] .checkout-btn:hover,
+    body[data-page="menu"] .proceed-checkout-btn:hover,
+    body[data-page="checkout"] .confirm-order-btn:hover {
+        transform: none;
+    }
 }

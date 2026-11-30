@@ -1,0 +1,152 @@
+
+/* Accessibility settings in the kitchen navbar */
+
+.kitchen-accessibility {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.kitchen-accessibility-toggle {
+    border: 2px solid #777;
+    border-radius: 6px;
+    padding: 0.45rem 0.75rem;
+    background: #fff;
+    color: #111;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.kitchen-accessibility-panel {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    z-index: 2000;
+
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+
+    min-width: 250px;
+    padding: 0.75rem;
+
+    background: #fff;
+    color: #111;
+    border: 2px solid #555;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.kitchen-accessibility-panel[hidden] {
+    display: none !important;
+}
+
+.kitchen-accessibility-label {
+    width: 100%;
+    font-weight: 700;
+}
+
+.kitchen-accessibility-panel button {
+    min-width: 40px;
+    min-height: 38px;
+    padding: 0.4rem 0.6rem;
+
+    border: 2px solid #777;
+    border-radius: 6px;
+
+    background: #f1f3f5;
+    color: #111;
+
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.kitchen-accessibility-panel button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.kitchen-accessibility-panel output {
+    min-width: 3.5rem;
+    text-align: center;
+    font-weight: 700;
+}
+
+.kitchen-accessibility-panel button:focus-visible,
+.kitchen-accessibility-toggle:focus-visible {
+    outline: 3px solid #005fcc;
+    outline-offset: 3px;
+}
+
+/* Text scaling */
+
+html {
+    font-size: calc(100% * var(--kitchen-text-scale, 1));
+}
+
+/* High contrast mode */
+
+body.kitchen-high-contrast {
+    background: #000 !important;
+    color: #fff !important;
+}
+
+body.kitchen-high-contrast .navbar,
+body.kitchen-high-contrast .kitchen-page,
+body.kitchen-high-contrast .kitchen-board,
+body.kitchen-high-contrast .kitchen-recent {
+    background: #000 !important;
+    color: #fff !important;
+    border-color: #fff !important;
+}
+
+body.kitchen-high-contrast .kitchen-status,
+body.kitchen-high-contrast .kitchen-mods,
+body.kitchen-high-contrast .no-items {
+    color: #fff !important;
+}
+
+body.kitchen-high-contrast .kitchen-board li,
+body.kitchen-high-contrast .kitchen-recent-list li {
+    background: #000 !important;
+    color: #fff !important;
+    border: 2px solid #fff !important;
+}
+
+body.kitchen-high-contrast button,
+body.kitchen-high-contrast summary {
+    background: #000 !important;
+    color: #fff !important;
+    border: 2px solid #fff !important;
+}
+
+body.kitchen-high-contrast button:disabled {
+    color: #ccc !important;
+    border-color: #999 !important;
+}
+
+body.kitchen-high-contrast .kitchen-accessibility-panel {
+    background: #000 !important;
+    color: #fff !important;
+    border: 2px solid #fff !important;
+}
+
+body.kitchen-high-contrast .kitchen-accessibility-panel button {
+    background: #000 !important;
+    color: #fff !important;
+    border-color: #fff !important;
+}
+
+body.kitchen-high-contrast button:focus-visible,
+body.kitchen-high-contrast a:focus-visible,
+body.kitchen-high-contrast summary:focus-visible {
+    outline: 4px solid #ff0 !important;
+    outline-offset: 3px;
+}
+
+body.kitchen-high-contrast .kitchen-accessibility-panel button:focus-visible,
+body.kitchen-high-contrast .kitchen-accessibility-toggle:focus-visible {
+    outline: 4px solid #ff0 !important;
+}

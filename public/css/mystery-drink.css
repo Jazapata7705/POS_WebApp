@@ -1,0 +1,55 @@
+.mystery-card {
+    display: grid;
+    gap: .35rem;
+    text-align: start;
+    color: inherit;
+    padding: 1rem;
+    width: 100%;
+}
+
+.mystery-dialog {
+    color: inherit;
+    max-height: 90vh;
+    overflow: auto;
+    padding: 1.25rem;
+    width: min(32rem, 92vw);
+}
+
+.mystery-wheel-wrap {
+    position: relative;
+    width: min(15rem, 65vw);
+    margin: 1rem auto;
+}
+
+.mystery-wheel {
+    position: relative;
+    aspect-ratio: 1;
+    border: .2rem solid currentColor;
+    border-radius: 50%;
+    overflow: hidden;
+}
+
+.mystery-wheel span {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    color: white;
+    font-weight: 800;
+    text-shadow: 0 1px 2px #000;
+}
+
+.mystery-pointer {
+    position: absolute;
+    z-index: 1;
+    top: -.3rem;
+    left: 50%;
+    transform: translateX(-50%);
+    border: .65rem solid transparent;
+    border-top: 1rem solid currentColor;
+    pointer-events: none;
+}
+
+.mystery-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    column-gap: 1.5rem;
+}

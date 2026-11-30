@@ -3,14 +3,13 @@ const { Pool } = require('pg');
 const session = require('express-session');
 const PgStore = require('connect-pg-simple')(session);
 const { rateLimit } = require('express-rate-limit');
-const { scrypt, timingSafeEqual } = require('node:crypto');
+const { createHmac, randomInt, scrypt, timingSafeEqual } = require('node:crypto');
 const { promisify } = require('node:util');
 const { registerCustomerApi } = require('./customer-api');
 require('dotenv').config();
 
 // Create express app
 const app = express();
-app.set('trust proxy', 1);
 const port = process.env.PORT || 3000;
 
 // Set up view engine and static files directory
@@ -186,12 +185,13 @@ app.get('/kiosk', async (req, res) => {
         const items = query_res.rows;
         
         // Extract unique, non-null categories from the database items
-        const categories = [...new Set(items.map(item => item.category).filter(Boolean))];
+        const categories = [...new Set([...items.map(item => item.category).filter(Boolean), 'Seasonal'])];
         
         const data = { 
             name: 'menu_items', 
             items: items,
             categories: categories, 
+            mysteryPriceCents: MYSTERY_PRICE_CENTS
         };
         
         res.render('index', data);
@@ -216,8 +216,96 @@ const ADD_ON_PRICES = {
     'crystal-boba': 50,
     'cheese-foam': 100
 };
+
+const MYSTERY_PRICE_CENTS = 850;
+const MYSTERY_CATEGORIES = ['Milk Tea', 'Fruit & Green Tea', 'Slush & Latte', 'Seasonal'];
+const SUGAR_LEVELS = ['0%', '25%', '50%', '75%', '100%'];
+const ICE_LEVELS = ['No ice', 'Less ice', 'Regular ice', 'Extra ice'];
+
 const GUEST_CUSTOMER_ID = 0;
 const DEFAULT_EMPLOYEE_ID = 1;
+const REWARDS_POINTS_PER_DOLLAR = 10;
+const REWARDS_POINTS_PER_DRINK = 500;
+const REWARDS_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function signMysteryDrink(id, sugar, ice, addons) {
+    return createHmac('sha256', sessionSecret)
+        .update(JSON.stringify(['mystery-drink', Number(id), sugar, ice, [...addons].sort()]))
+        .digest('hex');
+}
+
+app.get('/api/kiosk/mystery-drink', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+
+    try {
+        const { rows } = await pool.query(
+            `SELECT menu_item_id, name, category
+             FROM menuitem
+             WHERE category = ANY($1)
+               AND is_available = 1
+               AND quantity_in_stock > 0
+               AND lower(btrim(name)) <> 'mystery drink'
+             ORDER BY menu_item_id`,
+            [MYSTERY_CATEGORIES]
+        );
+
+        const categories = MYSTERY_CATEGORIES.filter(category =>
+            rows.some(item => item.category === category)
+        );
+
+        if (!categories.length) {
+            return res.status(409).json({ error: 'Mystery Drink is sold out.' });
+        }
+
+        const pick = options => options[randomInt(options.length)];
+        const category = pick(categories);
+        const drinks = rows.filter(item => item.category === category);
+        const drink = pick(drinks);
+        const sugar = pick(SUGAR_LEVELS);
+        const ice = pick(ICE_LEVELS);
+        const addonOptions = Object.keys(ADD_ON_PRICES);
+        const remaining = [...addonOptions];
+        const count = randomInt(1, 5);
+        const addons = Array.from(
+            { length: count },
+            () => remaining.splice(randomInt(remaining.length), 1)[0]
+        );
+        const id = String(drink.menu_item_id);
+
+        res.json({
+            categories,
+            category,
+            drinks: drinks.map(item => ({
+                id: String(item.menu_item_id),
+                name: item.name
+            })),
+            sugarOptions: SUGAR_LEVELS,
+            iceOptions: ICE_LEVELS,
+            addonOptions,
+            line: {
+                id,
+                name: `Mystery Drink · ${drink.name}`,
+                baseCents: MYSTERY_PRICE_CENTS,
+                sugar,
+                ice,
+                addons,
+                quantity: 1,
+                mysteryToken: signMysteryDrink(id, sugar, ice, addons)
+            }
+        });
+    } catch (error) {
+        console.error('Error preparing Mystery Drink:', error);
+        res.status(500).json({ error: 'Could not load the wheel. Please try again.' });
+    }
+});
+
+function normalizeRewardsEmail(value) {
+    if (typeof value !== 'string') return null;
+    const email = value.trim().toLowerCase();
+    return Buffer.byteLength(email, 'utf8') <= 254 && REWARDS_EMAIL_PATTERN.test(email)
+        ? email
+        : null;
+}
 
 
 // Place an order and automatically deduct inventory
@@ -235,6 +323,9 @@ async function handleOrder(req, res, customerAccountId = null) {
     const payment = req.body?.payment;
     const paymentMethod = payment?.method ?? null;
     const tenderedCents = paymentMethod === 'cash' ? payment.tenderedCents : null;
+    const rewards = req.body?.rewards;
+    const rewardsEmail = rewards == null ? null : normalizeRewardsEmail(rewards.email);
+    const rewardsRedeemCount = rewards?.redeemCount ?? 0;
 
     if (
         (payment !== undefined && paymentMethod !== 'cash' && paymentMethod !== 'card') ||
@@ -243,6 +334,15 @@ async function handleOrder(req, res, customerAccountId = null) {
         return res.status(400).json({
             error: 'Invalid payment.'
         });
+    }
+
+    if (
+        (rewards !== undefined && rewards !== null && !rewardsEmail) ||
+        !Number.isSafeInteger(rewardsRedeemCount) ||
+        rewardsRedeemCount < 0 ||
+        (rewardsEmail && (paymentMethod === null || customerAccountId !== null))
+    ) {
+        return res.status(400).json({ error: 'Invalid rewards selection.' });
     }
 
     // -----------------------------------------
@@ -274,20 +374,9 @@ async function handleOrder(req, res, customerAccountId = null) {
             0
         );
 
-        const validSugarLevels = [
-            '0%', '25%', '50%', '75%', '100%'
-        ];
-
-        const validIceLevels = [
-            'No ice',
-            'Less ice',
-            'Regular ice',
-            'Extra ice'
-        ];
-
         if (
-            !validSugarLevels.includes(line.sugar) ||
-            !validIceLevels.includes(line.ice) ||
+            !SUGAR_LEVELS.includes(line.sugar) ||
+            !ICE_LEVELS.includes(line.ice) ||
             !Array.isArray(line.addons)
         ) {
             return res.status(400).json({
@@ -295,8 +384,24 @@ async function handleOrder(req, res, customerAccountId = null) {
             });
         }
 
+        const mystery = line.mysteryToken !== undefined;
+
+        if (mystery && (
+            typeof line.mysteryToken !== 'string' ||
+            !/^[a-f0-9]{64}$/.test(line.mysteryToken) ||
+            !timingSafeEqual(
+                Buffer.from(line.mysteryToken, 'hex'),
+                Buffer.from(signMysteryDrink(menuItemId, line.sugar, line.ice, addons), 'hex')
+            )
+        )) {
+            return res.status(400).json({
+                error: 'The Mystery Drink selection is invalid. Please spin again.'
+            });
+        }
+
         parsed.push({
             menuItemId,
+            mystery,
             quantity,
             addonCents,
             sugar: line.sugar,
@@ -413,15 +518,70 @@ async function handleOrder(req, res, customerAccountId = null) {
             ])
         );
 
-        const details = parsed.map(line => ({
+        const pricedDetails = parsed.map(line => ({
             ...line,
-            unitCents: baseCents.get(line.menuItemId) + line.addonCents
+            unitCents: line.mystery
+                ? MYSTERY_PRICE_CENTS
+                : baseCents.get(line.menuItemId) + line.addonCents
         }));
 
-        const totalCents = details.reduce(
+        let rewardsAccount = null;
+        if (rewardsEmail) {
+            const accountRes = await client.query(
+                `SELECT rewards_account_id, points_balance
+                 FROM rewards_accounts
+                 WHERE email = $1
+                 FOR UPDATE`,
+                [rewardsEmail]
+            );
+
+            if (accountRes.rowCount === 0) {
+                await client.query('ROLLBACK');
+                return res.status(409).json({
+                    error: 'Rewards account not found. Look up or enroll this email again.'
+                });
+            }
+
+            rewardsAccount = accountRes.rows[0];
+        }
+
+        const drinkCount = pricedDetails.reduce((sum, line) => sum + line.quantity, 0);
+        if (rewardsRedeemCount > drinkCount) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'There are not enough drinks in this order to redeem.' });
+        }
+
+        if (rewardsRedeemCount > Math.floor(Number(rewardsAccount?.points_balance ?? 0) / REWARDS_POINTS_PER_DRINK)) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ error: 'This rewards account does not have enough points.' });
+        }
+
+        const freeQuantities = new Map();
+        let rewardsDiscountCents = 0;
+        if (rewardsRedeemCount > 0) {
+            const redemptionCandidates = [];
+            pricedDetails.forEach((line, lineIndex) => {
+                for (let unit = 0; unit < line.quantity; unit++) {
+                    redemptionCandidates.push({ lineIndex, unitCents: line.unitCents });
+                }
+            });
+            redemptionCandidates.sort((a, b) => a.unitCents - b.unitCents || a.lineIndex - b.lineIndex);
+
+            for (const candidate of redemptionCandidates.slice(0, rewardsRedeemCount)) {
+                freeQuantities.set(candidate.lineIndex, (freeQuantities.get(candidate.lineIndex) || 0) + 1);
+                rewardsDiscountCents += candidate.unitCents;
+            }
+        }
+
+        const details = pricedDetails.map((line, lineIndex) => ({
+            ...line,
+            freeQuantity: freeQuantities.get(lineIndex) || 0
+        }));
+        const grossTotalCents = pricedDetails.reduce(
             (sum, line) => sum + line.unitCents * line.quantity,
             0
         );
+        const totalCents = grossTotalCents - rewardsDiscountCents;
 
         if (paymentMethod === 'cash' && tenderedCents < totalCents) {
 
@@ -438,47 +598,36 @@ async function handleOrder(req, res, customerAccountId = null) {
 
         const cashTendered = tenderedCents === null ? null : tenderedCents / 100;
 
-        const orderRes = customerAccountId === null
-            ? await client.query(
-                `INSERT INTO orders (
-                    order_id,
-                    customer_id,
-                    employee_id,
-                    total_cost,
-                    payment_method,
-                    cash_tendered
-                )
-                SELECT
-                    COALESCE(MAX(order_id), 0) + 1,
-                    $1, $2, $3, $4, $5
-                FROM orders
-                RETURNING order_id`,
-                [GUEST_CUSTOMER_ID, DEFAULT_EMPLOYEE_ID, totalCents / 100, paymentMethod, cashTendered]
+        const orderRes = await client.query(
+            `INSERT INTO orders (
+                order_id,
+                customer_id,
+                customer_account_id,
+                rewards_account_id,
+                employee_id,
+                total_cost,
+                payment_method,
+                cash_tendered,
+                rewards_discount_cents,
+                rewards_drinks_redeemed
             )
-            : await client.query(
-                `INSERT INTO orders (
-                    order_id,
-                    customer_id,
-                    customer_account_id,
-                    employee_id,
-                    total_cost,
-                    payment_method,
-                    cash_tendered
-                )
-                SELECT
-                    COALESCE(MAX(order_id), 0) + 1,
-                    $1, $2, $3, $4, $5, $6
-                FROM orders
-                RETURNING order_id`,
-                [
-                    GUEST_CUSTOMER_ID,
-                    customerAccountId,
-                    DEFAULT_EMPLOYEE_ID,
-                    totalCents / 100,
-                    paymentMethod,
-                    cashTendered
-                ]
-            );
+            SELECT
+                COALESCE(MAX(order_id), 0) + 1,
+                $1, $2, $3, $4, $5, $6, $7, $8, $9
+            FROM orders
+            RETURNING order_id`,
+            [
+                GUEST_CUSTOMER_ID,
+                customerAccountId,
+                rewardsAccount?.rewards_account_id ?? null,
+                DEFAULT_EMPLOYEE_ID,
+                totalCents / 100,
+                paymentMethod,
+                cashTendered,
+                rewardsDiscountCents,
+                rewardsRedeemCount
+            ]
+        );
 
         const orderId = orderRes.rows[0].order_id;
 
@@ -487,32 +636,71 @@ async function handleOrder(req, res, customerAccountId = null) {
         // -----------------------------------------
 
         for (const line of details) {
+            const orderLines = [
+                { quantity: line.quantity - line.freeQuantity, unitCents: line.unitCents, isReward: false },
+                { quantity: line.freeQuantity, unitCents: 0, isReward: true }
+            ].filter(orderLine => orderLine.quantity > 0);
 
-            await client.query(
-                `INSERT INTO orderdetail (
-                    order_detail_id,
-                    order_id,
-                    menu_item_id,
-                    quantity,
-                    unit_price,
-                    sugar_level,
-                    ice_level,
-                    addons
-                )
-                SELECT
-                    COALESCE(MAX(order_detail_id), 0) + 1,
-                    $1, $2, $3, $4, $5, $6, $7::jsonb
-                FROM orderdetail`,
-                [
-                    orderId,
-                    line.menuItemId,
-                    line.quantity,
-                    line.unitCents / 100,
-                    line.sugar,
-                    line.ice,
-                    JSON.stringify(line.addons)
-                ]
+            for (const orderLine of orderLines) {
+                await client.query(
+                    `INSERT INTO orderdetail (
+                        order_detail_id,
+                        order_id,
+                        menu_item_id,
+                        quantity,
+                        unit_price,
+                        sugar_level,
+                        ice_level,
+                        addons,
+                        is_reward_redemption
+                    )
+                    SELECT
+                        COALESCE(MAX(order_detail_id), 0) + 1,
+                        $1, $2, $3, $4, $5, $6, $7::jsonb, $8
+                    FROM orderdetail`,
+                    [
+                        orderId,
+                        line.menuItemId,
+                        orderLine.quantity,
+                        orderLine.unitCents / 100,
+                        line.sugar,
+                        line.ice,
+                        JSON.stringify(line.addons),
+                        orderLine.isReward
+                    ]
+                );
+            }
+        }
+
+        const pointsEarned = rewardsAccount ? Math.floor(totalCents * REWARDS_POINTS_PER_DOLLAR / 100) : 0;
+        let rewardsPointsBalance = null;
+        if (rewardsAccount) {
+            const pointsRedeemed = rewardsRedeemCount * REWARDS_POINTS_PER_DRINK;
+            if (pointsRedeemed > 0) {
+                await client.query(
+                    `INSERT INTO rewards_points_ledger
+                        (rewards_account_id, order_id, entry_type, points_delta)
+                     VALUES ($1, $2, 'redeem', $3)`,
+                    [rewardsAccount.rewards_account_id, orderId, -pointsRedeemed]
+                );
+            }
+            if (pointsEarned > 0) {
+                await client.query(
+                    `INSERT INTO rewards_points_ledger
+                        (rewards_account_id, order_id, entry_type, points_delta)
+                     VALUES ($1, $2, 'earn', $3)`,
+                    [rewardsAccount.rewards_account_id, orderId, pointsEarned]
+                );
+            }
+
+            const balanceRes = await client.query(
+                `UPDATE rewards_accounts
+                 SET points_balance = points_balance - $2 + $3
+                 WHERE rewards_account_id = $1
+                 RETURNING points_balance`,
+                [rewardsAccount.rewards_account_id, pointsRedeemed, pointsEarned]
             );
+            rewardsPointsBalance = Number(balanceRes.rows[0].points_balance);
         }
 
         // -----------------------------------------
@@ -524,7 +712,13 @@ async function handleOrder(req, res, customerAccountId = null) {
         return res.status(201).json({
             orderId,
             totalCents,
-            changeCents: tenderedCents === null ? null : tenderedCents - totalCents
+            changeCents: tenderedCents === null ? null : tenderedCents - totalCents,
+            rewards: rewardsAccount ? {
+                pointsEarned,
+                pointsBalance: rewardsPointsBalance,
+                drinksRedeemed: rewardsRedeemCount,
+                discountCents: rewardsDiscountCents
+            } : null
         });
 
     } catch (err) {
@@ -545,6 +739,79 @@ async function handleOrder(req, res, customerAccountId = null) {
     }
 }
 
+const limitRewardsRequests = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 30,
+    standardHeaders: true,
+    legacyHeaders: false
+});
+
+app.use('/api/rewards', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('Origin') !== appOrigin) {
+        return res.sendStatus(403);
+    }
+    next();
+});
+
+app.post('/api/rewards/lookup', limitRewardsRequests, async (req, res) => {
+    const email = normalizeRewardsEmail(req.body?.email);
+    if (!email) return res.status(400).json({ error: 'Enter a valid email address.' });
+
+    try {
+        const result = await pool.query(
+            `SELECT email, points_balance, created_at
+             FROM rewards_accounts
+             WHERE email = $1`,
+            [email]
+        );
+        const row = result.rows[0];
+        return res.json({
+            account: row ? {
+                email: row.email,
+                pointsBalance: Number(row.points_balance),
+                createdAt: row.created_at
+            } : null
+        });
+    } catch (err) {
+        console.error('Error looking up rewards account:', err);
+        return res.status(500).json({ error: 'Could not look up the rewards account.' });
+    }
+});
+
+app.post('/api/rewards/accounts', limitRewardsRequests, async (req, res) => {
+    const email = normalizeRewardsEmail(req.body?.email);
+    if (!email) return res.status(400).json({ error: 'Enter a valid email address.' });
+
+    try {
+        const result = await pool.query(
+            `INSERT INTO rewards_accounts (email)
+             VALUES ($1)
+             ON CONFLICT (email) DO NOTHING
+             RETURNING email, points_balance, created_at`,
+            [email]
+        );
+        const created = result.rowCount > 0;
+        const account = created ? result.rows[0] : (await pool.query(
+            `SELECT email, points_balance, created_at
+             FROM rewards_accounts
+             WHERE email = $1`,
+            [email]
+        )).rows[0];
+        return res.status(created ? 201 : 200).json({
+            created,
+            account: {
+                email: account.email,
+                pointsBalance: Number(account.points_balance),
+                createdAt: account.created_at
+            }
+        });
+    } catch (err) {
+        console.error('Error creating rewards account:', err);
+        return res.status(500).json({ error: 'Could not create the rewards account.' });
+    }
+});
+
 app.post('/api/orders', (req, res) => handleOrder(req, res));
 
 registerCustomerApi(app, {
@@ -557,29 +824,50 @@ registerCustomerApi(app, {
 
 
 // Recent Orders Page
-app.get('/orders', async (req, res) => {
+async function renderRecentOrders(req, res) {
     try {
         const query_res = await pool.query(
-            `SELECT o.order_id, o.total_cost,
+            `SELECT o.order_id, o.total_cost, o.rewards_discount_cents, o.rewards_drinks_redeemed,
                     to_char(o.order_timestamp, 'Mon FMDD, YYYY FMHH12:MI AM') AS placed_at,
                     json_agg(json_build_object(
                         'name', m.name,
                         'quantity', d.quantity,
-                        'unit_price', d.unit_price
+                        'unit_price', d.unit_price,
+                        'is_reward_redemption', d.is_reward_redemption
                     ) ORDER BY d.order_detail_id) AS items
              FROM (SELECT * FROM orders ORDER BY order_id DESC LIMIT 25) o
              JOIN orderdetail d ON d.order_id = o.order_id
              JOIN menuitem m ON m.menu_item_id = d.menu_item_id
-             GROUP BY o.order_id, o.order_timestamp, o.total_cost
+             GROUP BY o.order_id, o.order_timestamp, o.total_cost,
+                      o.rewards_discount_cents, o.rewards_drinks_redeemed
              ORDER BY o.order_id DESC;`
         );
 
-        res.render('orders', { orders: query_res.rows });
+        const managerView = req.path === '/manager/orders';
+
+        const orders = managerView
+            ? query_res.rows
+            : query_res.rows.map(order => ({
+                order_id: order.order_id,
+                placed_at: order.placed_at,
+                items: order.items.map(item => ({
+                    name: item.name,
+                    quantity: item.quantity
+                }))
+            }));
+
+        res.render('orders', {
+            orders,
+            managerView
+        });
     } catch (err) {
         console.error('Error executing query:', err);
         res.status(500).send('Server error retrieving orders from database.');
     }
-});
+}
+
+app.get('/orders', renderRecentOrders);
+app.get('/manager/orders', renderRecentOrders);
 
 // Manager Menu Page
 app.get('/manager', async (req, res) => {
