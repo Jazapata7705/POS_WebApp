@@ -5,19 +5,36 @@
     const increase = document.getElementById('cashier-text-increase');
     const sizeLabel = document.getElementById('cashier-text-size');
     const contrastToggle = document.getElementById('cashier-contrast-toggle');
-    if (!toggle || !panel || !decrease || !increase || !sizeLabel || !contrastToggle) return;
+    const reset = document.getElementById('cashier-accessibility-reset');
+    if (!toggle || !panel || !decrease || !increase || !sizeLabel || !contrastToggle || !reset) return;
 
     const root = document.documentElement;
     const sizes = [100, 125, 150, 175, 200];
-    let size = 100;
-    let highContrast = false;
+    const SIZE_KEY = 'cashier-text-size';
+    const CONTRAST_KEY = 'cashier-high-contrast';
 
-    function renderTextSize() {
+    // Storage can throw (private mode, blocked site data); settings still work for this page.
+    function read(key) {
+        try { return localStorage.getItem(key); } catch { return null; }
+    }
+    function save(key, value) {
+        try { localStorage.setItem(key, String(value)); } catch {}
+    }
+
+    let size = sizes.includes(Number(read(SIZE_KEY))) ? Number(read(SIZE_KEY)) : 100;
+    let highContrast = read(CONTRAST_KEY) === 'true';
+
+    function render() {
         root.style.fontSize = `${size}%`;
         root.dataset.cashierTextSize = String(size);
         sizeLabel.value = `${size}%`;
         decrease.disabled = size === sizes[0];
         increase.disabled = size === sizes.at(-1);
+        root.toggleAttribute('data-cashier-high-contrast', highContrast);
+        contrastToggle.setAttribute('aria-pressed', String(highContrast));
+        contrastToggle.textContent = highContrast ? 'High contrast on' : 'High contrast';
+        save(SIZE_KEY, size);
+        save(CONTRAST_KEY, highContrast);
     }
 
     function setPanelOpen(open) {
@@ -30,41 +47,37 @@
         }
     }
 
+    function step(direction) {
+        const next = sizes[sizes.indexOf(size) + direction];
+        if (next === undefined) return;
+        size = next;
+        render();
+        // The button just pressed can become disabled at the end of the range; keep focus in the panel.
+        if (document.activeElement?.disabled) (direction > 0 ? decrease : increase).focus();
+    }
+
     toggle.addEventListener('click', () => setPanelOpen(panel.hidden));
-    decrease.addEventListener('click', () => {
-        const nextSize = sizes[sizes.indexOf(size) - 1];
-        if (nextSize === undefined) return;
-        size = nextSize;
-        renderTextSize();
-    });
-    increase.addEventListener('click', () => {
-        const nextSize = sizes[sizes.indexOf(size) + 1];
-        if (nextSize === undefined) return;
-        size = nextSize;
-        renderTextSize();
-    });
+    decrease.addEventListener('click', () => step(-1));
+    increase.addEventListener('click', () => step(1));
     contrastToggle.addEventListener('click', () => {
         highContrast = !highContrast;
-        root.toggleAttribute('data-cashier-high-contrast', highContrast);
-        contrastToggle.setAttribute('aria-pressed', String(highContrast));
-        contrastToggle.textContent = highContrast ? 'High contrast on' : 'High contrast';
+        render();
     });
-
-    window.addEventListener('pagehide', () => {
+    reset.addEventListener('click', () => {
         size = 100;
         highContrast = false;
-        renderTextSize();
-        root.removeAttribute('data-cashier-high-contrast');
-        contrastToggle.setAttribute('aria-pressed', 'false');
-        contrastToggle.textContent = 'High contrast';
-        panel.hidden = true;
-        toggle.setAttribute('aria-expanded', 'false');
+        render();
+        increase.focus();
     });
 
     document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !panel.hidden) {
+        // Only when focus is in the panel, so Escape still closes the payment/rewards dialogs.
+        if (event.key === 'Escape' && !panel.hidden &&
+            (panel.contains(document.activeElement) || document.activeElement === toggle)) {
             event.preventDefault();
             setPanelOpen(false);
         }
     });
+
+    render();
 })();

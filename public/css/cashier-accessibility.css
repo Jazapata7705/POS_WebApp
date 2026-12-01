@@ -29,6 +29,32 @@ body[data-page="cashier"] .menu-section {
 
 body[data-page="cashier"] .item-grid {
     min-height: 0;
+    /* rem so columns widen with the text size setting instead of squeezing names */
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+}
+
+body[data-page="cashier"] .menu-section h1 {
+    font-size: 1.5rem;
+    margin: 0 0 1rem;
+}
+
+/* Dialogs scale with text size and scroll instead of clipping */
+body[data-page="cashier"] .payment-dialog {
+    width: 25rem;
+    max-height: calc(100dvh - 2rem);
+}
+
+body[data-page="cashier"] .addons-grid {
+    max-height: none;
+}
+
+body[data-page="cashier"] .addon-option {
+    min-height: 48px;
+}
+
+body[data-page="cashier"] .addon-option input {
+    height: 1.25rem;
+    width: 1.25rem;
 }
 
 body[data-page="cashier"] .item-card {
@@ -69,7 +95,17 @@ body[data-page="cashier"] .item-card,
 body[data-page="cashier"] .qty-btn,
 body[data-page="cashier"] .submit-btn,
 body[data-page="cashier"] .modal-close,
-body[data-page="cashier"] .modal-footer button {
+body[data-page="cashier"] .modal-footer button,
+body[data-page="cashier"] .payment-methods button,
+body[data-page="cashier"] .quick-cash button,
+body[data-page="cashier"] .rewards-lookup-btn,
+body[data-page="cashier"] .modal-add-btn,
+body[data-page="cashier"] .modal-cancel-btn,
+body[data-page="cashier"] .search-bar input,
+body[data-page="cashier"] .cash-input,
+body[data-page="cashier"] .rewards-email,
+body[data-page="cashier"] .rewards-redemption input,
+body[data-page="cashier"] .option-group select {
     min-width: 48px;
     min-height: 48px;
 }
@@ -209,16 +245,32 @@ html[data-cashier-high-contrast] body[data-page="cashier"] :is(
     color: #000;
 }
 
-html[data-cashier-high-contrast] body[data-page="cashier"] .cat-btn {
+html[data-cashier-high-contrast] body[data-page="cashier"] :is(
+    .cat-btn,
+    .payment-methods button,
+    .quick-cash button,
+    .rewards-lookup-btn,
+    .modal-cancel-btn,
+    .search-bar input,
+    .cash-input,
+    .rewards-email,
+    .rewards-redemption input,
+    .rewards-account-info
+) {
     background: #fff;
-    border-color: #000;
+    border: 2px solid #000;
     color: #000;
 }
 
-html[data-cashier-high-contrast] body[data-page="cashier"] .cat-btn.active,
-html[data-cashier-high-contrast] body[data-page="cashier"] .submit-btn,
-html[data-cashier-high-contrast] body[data-page="cashier"] .qty-btn {
+html[data-cashier-high-contrast] body[data-page="cashier"] :is(
+    .cat-btn.active,
+    .submit-btn,
+    .qty-btn,
+    .modal-add-btn,
+    .payment-methods button[aria-pressed="true"]
+) {
     background: #000;
+    border: 2px solid #000;
     color: #fff;
 }
 
@@ -227,7 +279,11 @@ html[data-cashier-high-contrast] body[data-page="cashier"] :is(
     .stock-remaining,
     .cart-row-details,
     .sold-out-label,
-    .status-msg
+    .status-msg,
+    .search-count,
+    .no-results,
+    .payment-error,
+    .rewards-feedback
 ) {
     color: #000 !important;
 }

@@ -103,6 +103,8 @@ body.kitchen-high-contrast .kitchen-recent {
 }
 
 body.kitchen-high-contrast .kitchen-status,
+body.kitchen-high-contrast .kitchen-stats,
+body.kitchen-high-contrast .kitchen-progress,
 body.kitchen-high-contrast .kitchen-mods,
 body.kitchen-high-contrast .no-items {
     color: #fff !important;
@@ -149,4 +151,17 @@ body.kitchen-high-contrast summary:focus-visible {
 body.kitchen-high-contrast .kitchen-accessibility-panel button:focus-visible,
 body.kitchen-high-contrast .kitchen-accessibility-toggle:focus-visible {
     outline: 4px solid #ff0 !important;
+}
+
+body.kitchen-high-contrast .kitchen-progress-bar {
+    accent-color: #fff;
+}
+
+/* Keep the wait-time cue in high contrast: thick yellow at 5 min, red at 10 */
+body.kitchen-high-contrast .kitchen-board li[data-age="warn"] {
+    border: 6px solid #ff0 !important;
+}
+
+body.kitchen-high-contrast .kitchen-board li[data-age="late"] {
+    border: 6px solid #ff5c5c !important;
 }

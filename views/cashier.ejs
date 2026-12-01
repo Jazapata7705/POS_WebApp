@@ -26,14 +26,14 @@
         /* Category Navigation Bar */
         .categories { display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 0.5rem; margin-bottom: 1rem; }
         .cat-btn { padding: 0.6rem 1rem; font-size: 0.95rem; font-weight: 600; border: 2px solid #ccc; background: #f8f9fa; border-radius: 8px; cursor: pointer; white-space: nowrap; }
-        .cat-btn.active { background: #007bff; color: white; border-color: #006fe6; }
+        .cat-btn.active { background: #0056b3; color: white; border-color: #004494; }
 
         /* Text-only Item Grid */
         .item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0.75rem; overflow-y: auto; flex: 1; padding-right: 0.25rem; }
         .item-card { background: #fafbfc; border: 2px solid #e1e4e8; border-radius: 8px; padding: 0.85rem; text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; min-height: 85px; transition: transform 0.1s, background 0.1s; }
         .item-card:active { transform: scale(0.97); background: #f0f3f6; }
         .item-name { font-weight: 700; font-size: 0.95rem; margin-bottom: 0.25rem; }
-        .item-price { font-weight: 600; color: #28a745; font-size: 0.95rem; }
+        .item-price { font-weight: 600; color: #1e7e34; font-size: 0.95rem; }
         .sold-out-label { color: #dc3545; font-size: 0.75rem; font-weight: bold; }
 
         /* Low-stock indicators */
@@ -68,10 +68,10 @@
         .totals-box { font-size: 1.15rem; font-weight: 700; display: flex; justify-content: space-between; margin-bottom: 0.5rem; padding-top: 0.5rem; border-top: 2px solid #ddd; }
 
         /* Small Status Feedback Message */
-        .status-msg { font-size: 0.8rem; color: #28a745; text-align: center; height: 1.2rem; margin-bottom: 0.5rem; font-weight: 600; }
+        .status-msg { font-size: 0.8rem; color: #1e7e34; text-align: center; height: 1.2rem; margin-bottom: 0.5rem; font-weight: 600; }
 
-        .submit-btn { background: #28a745; color: white; border: none; padding: 0.9rem; font-size: 1.15rem; font-weight: 700; border-radius: 8px; cursor: pointer; width: 100%; text-align: center; }
-        .submit-btn:active { background: #218838; }
+        .submit-btn { background: #1e7e34; color: white; border: none; padding: 0.9rem; font-size: 1.15rem; font-weight: 700; border-radius: 8px; cursor: pointer; width: 100%; text-align: center; }
+        .submit-btn:active { background: #155d27; }
         .qty-controls { display: flex; align-items: center; gap: 0.4rem; flex-shrink: 0; }
         .qty-btn { background: #e2e8f0; border: none; padding: 0.2rem 0.5rem; font-weight: bold; border-radius: 4px; cursor: pointer; font-size: 0.85rem; }
 
@@ -89,7 +89,7 @@
         .addons-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; max-height: 150px; overflow-y: auto; border: 1px solid #eee; padding: 0.5rem; border-radius: 6px; }
         .addon-option { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; cursor: pointer; }
         .modal-footer { display: flex; gap: 0.75rem; margin-top: 1.5rem; }
-        .modal-add-btn { background: #007bff; color: white; border: none; padding: 0.75rem; font-weight: bold; border-radius: 6px; cursor: pointer; flex: 1; }
+        .modal-add-btn { background: #0056b3; color: white; border: none; padding: 0.75rem; font-weight: bold; border-radius: 6px; cursor: pointer; flex: 1; }
         .modal-cancel-btn { background: #e2e8f0; border: none; padding: 0.75rem; font-weight: bold; border-radius: 6px; cursor: pointer; }
 
         /* Payment dialog */
@@ -99,7 +99,7 @@
         .payment-due { font-size: 1.6rem; font-weight: 800; text-align: center; margin: 0 0 1rem; }
         .payment-methods { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 1rem; }
         .payment-methods button { padding: 0.8rem; font-size: 1rem; font-weight: 700; border: 2px solid #ccc; background: #f8f9fa; border-radius: 8px; cursor: pointer; }
-        .payment-methods button[aria-pressed="true"] { background: #007bff; color: #fff; border-color: #006fe6; }
+        .payment-methods button[aria-pressed="true"] { background: #0056b3; color: #fff; border-color: #004494; }
         .cash-input { width: 100%; box-sizing: border-box; padding: 0.6rem; font-size: 1.3rem; border: 1px solid #ccc; border-radius: 6px; }
         .quick-cash { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
         .quick-cash button { flex: 1; padding: 0.5rem; font-weight: 700; border: 1px solid #ccc; background: #f8f9fa; border-radius: 6px; cursor: pointer; }
@@ -115,16 +115,16 @@
 
         .search-bar { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
         .search-bar input { flex: 1; padding: 0.7rem 0.9rem; font-size: 1rem; border: 2px solid #ccc; border-radius: 8px; background: #fff; }
-        .search-bar input:focus { outline: none; border-color: #007bff; }
+        .search-bar input:focus { outline: none; border-color: #0056b3; }
         .search-count { font-size: 0.85rem; color: #666; white-space: nowrap; }
-        .no-results { grid-column: 1 / -1; text-align: center; color: #888; padding: 2rem 0; }
+        .no-results { grid-column: 1 / -1; text-align: center; color: #595959; padding: 2rem 0; }
     </style>
     <link rel="stylesheet" href="/css/cashier-accessibility.css">
 </head>
 <body data-page="cashier">
     <!-- Top Navigation Bar with Dynamic Database Daily Orders Tracker -->
     <header class="navbar">
-        <a class="logo" href="/" aria-label="Return to menu">Menu — <%= vendor %></a>
+        <a class="logo" href="/">Menu — <%= vendor %></a>
         <div class="daily-tracker">
             Total Orders Today: <span id="dailyOrderCount"><%= todayCount %></span>
         </div>
@@ -140,12 +140,13 @@
             <output id="cashier-text-size" aria-live="polite" aria-atomic="true">100%</output>
             <button type="button" id="cashier-text-increase" aria-label="Increase text size">A+</button>
             <button type="button" id="cashier-contrast-toggle" aria-pressed="false">High contrast</button>
+            <button type="button" id="cashier-accessibility-reset">Reset</button>
         </div>
     </header>
 
-    <div class="cashier-workspace">
+    <main class="cashier-workspace">
         <div class="menu-section">
-            <h2>Behind-the-Counter POS</h2>
+            <h1>Behind-the-Counter POS</h1>
             <div class="search-bar">
                 <input type="search" id="itemSearch" placeholder="Search by name or SKU  (press / to focus)"
                     autocomplete="off" aria-label="Search menu items by name or SKU">
@@ -176,8 +177,7 @@
                         data-item-price="<%= Number(item.current_price) %>"
                         data-name="<%= item.name %>"
                         data-sku="<%= sku %>"
-<%= soldOut ? 'disabled' : '' %>
-                        style="<%= soldOut ? 'opacity: 0.5; cursor: not-allowed;' : '' %>">
+<%= soldOut ? 'disabled' : '' %>>
                         <span class="item-card-copy">
                             <span class="item-name"><%= item.name %></span>
 <% if (soldOut) { %>
@@ -211,7 +211,7 @@
             <div class="status-msg" id="statusMessage" role="status" aria-live="polite" aria-atomic="true"></div>
             <button type="button" class="submit-btn" onclick="openPayment()">Checkout</button>
         </div>
-    </div>
+    </main>
 
     <dialog class="payment-dialog" id="rewardsDialog" aria-labelledby="rewardsTitle">
         <section class="modal-content">
@@ -263,7 +263,7 @@
             <div id="cashPanel">
                 <label for="cashTendered" style="font-weight: 600;">Cash received</label>
                 <input class="cash-input" id="cashTendered" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">
-                <div class="quick-cash" id="quickCash" aria-label="Quick cash amounts"></div>
+                <div class="quick-cash" id="quickCash" role="group" aria-label="Quick cash amounts"></div>
                 <div class="change-due" aria-live="polite">Change due: <span id="changeDue">—</span></div>
             </div>
             <p id="cardPanel" hidden>Ask the customer to insert, tap, or swipe their card on the reader, then press Charge Card.</p>
@@ -397,7 +397,7 @@
 
             document.getElementById('noResults').hidden = visible !== 0;
             document.getElementById('searchCount').innerText =
-                terms.length ? `${visible} match${visible === 1 ? '' : 'es'}` : '';
+                terms.length ? `${visible} match${visible === 1 ? '' : 'es'}` : `${visible} item${visible === 1 ? '' : 's'}`;
         }
 
         function resetSearch() {
@@ -533,7 +533,8 @@
                 addons: addonNames
             };
 
-            if (editingIndex !== null) cart.splice(editingIndex, 1);
+            const wasEditing = editingIndex !== null;
+            if (wasEditing) cart.splice(editingIndex, 1);
 
             const existing = cart.find(i =>
                 i.id === newLine.id && i.sugar === sugar && i.ice === ice &&
@@ -551,14 +552,19 @@
             renderCart();
             closeCustomizeModal();
             resetSearch();
+            // The re-render removed the Edit button that opened the modal; return focus to the saved line.
+            if (wasEditing) document.querySelectorAll('#cartList .edit-btn')[cart.indexOf(existing || newLine)]?.focus();
         };
 
         function updateQty(index, delta) {
             cart[index].quantity += delta;
-            if (cart[index].quantity <= 0) {
-                cart.splice(index, 1);
-            }
+            const removed = cart[index].quantity <= 0;
+            if (removed) cart.splice(index, 1);
             renderCart();
+            // renderCart replaces the buttons, so put keyboard focus back where it was (next line if this one was removed).
+            const rows = document.querySelectorAll('#cartList .cart-row');
+            const row = rows[Math.min(index, rows.length - 1)];
+            (row?.querySelector(removed ? '.qty-btn' : `.qty-btn[data-delta="${delta}"]`) || searchInput).focus();
         }
 
         function renderCart() {
@@ -595,9 +601,9 @@
                             <div class="cart-row-details">$${Number(item.price).toFixed(2)} each (${safeDetails})</div>
                         </div>
                         <div class="qty-controls">
-                            <button type="button" class="qty-btn" aria-label="Remove one ${safeName}" onclick="updateQty(${index}, -1)">−</button>
-                            <span>${item.quantity}</span>
-                            <button type="button" class="qty-btn" aria-label="Add one ${safeName}" onclick="updateQty(${index}, 1)">+</button>
+                            <button type="button" class="qty-btn" aria-label="Remove one ${safeName}" data-delta="-1" onclick="updateQty(${index}, -1)">−</button>
+                            <span><span class="visually-hidden">Quantity </span>${item.quantity}</span>
+                            <button type="button" class="qty-btn" aria-label="Add one ${safeName}" data-delta="1" onclick="updateQty(${index}, 1)">+</button>
                             <button type="button" class="qty-btn edit-btn" aria-label="Edit ${safeName}" onclick="editItem(${index}, this)">Edit</button>
                         </div>
                     </div>
@@ -936,7 +942,7 @@
                 document.getElementById('dailyOrderCount').innerText = dailyOrderCount;
 
                 const statusEl = document.getElementById('statusMessage');
-                statusEl.style.color = '#28a745';
+                statusEl.style.color = '#1e7e34';
                 const rewardsStatus = data.rewards
                     ? ` ${data.rewards.drinksRedeemed} free drink${data.rewards.drinksRedeemed === 1 ? '' : 's'}; ${data.rewards.pointsEarned} points earned, balance ${data.rewards.pointsBalance}.`
                     : '';

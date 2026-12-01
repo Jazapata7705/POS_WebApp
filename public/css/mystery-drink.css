@@ -24,9 +24,10 @@
 .mystery-wheel {
     position: relative;
     aspect-ratio: 1;
-    border: .2rem solid currentColor;
+    border: 1px solid #333;
     border-radius: 50%;
     overflow: hidden;
+    box-shadow: 0 2px 8px rgba(180, 90, 120, .12);
 }
 
 .mystery-wheel span {
@@ -37,19 +38,37 @@
     text-shadow: 0 1px 2px #000;
 }
 
-.mystery-pointer {
-    position: absolute;
-    z-index: 1;
-    top: -.3rem;
-    left: 50%;
-    transform: translateX(-50%);
-    border: .65rem solid transparent;
-    border-top: 1rem solid currentColor;
-    pointer-events: none;
-}
 
 .mystery-options {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
     column-gap: 1.5rem;
+}
+
+
+.mystery-wheel-hub {
+    position: absolute;
+    z-index: 2;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: #D984A1;
+    border: 1px solid #333;
+    box-shadow: none;
+    padding: 0;
+}
+
+.mystery-pointer {
+    position: absolute;
+    z-index: 4;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    border-left: 7px solid transparent;
+    border-right: 7px solid transparent;
+    border-top: 12px solid #ffffff;
+    pointer-events: none;
 }

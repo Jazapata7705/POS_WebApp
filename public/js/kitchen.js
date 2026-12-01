@@ -13,7 +13,10 @@ const soundButton = document.getElementById('kitchen-sound');
 const recentList = document.getElementById('kitchen-recent-list');
 const recentCount = document.getElementById('kitchen-recent-count');
 
+const stats = document.getElementById('kitchen-stats');
+
 let lastDoneId = null;
+let loadedAt = performance.now(); // ages from the server are as of this moment
 let knownIds = null; // null until the first load, so existing orders don't beep
 let audio = null;
 let soundOn = true;
@@ -74,11 +77,19 @@ soundButton.addEventListener('click', () => {
     renderSound();
 });
 
-function renderTicket(order) {
-    const minutes = Math.max(0, Math.floor(order.age_seconds / 60));
-    const ticket = el('li', 'kitchen-ticket');
+// Ticks every second between polls so the timer and warn/late color stay live
+function paintAge(ticket) {
+    const seconds = Math.max(0, Number(ticket.dataset.ageSeconds) + Math.floor((performance.now() - loadedAt) / 1000));
+    const minutes = Math.floor(seconds / 60);
+    ticket.querySelector('.kitchen-age').textContent = `${minutes}:${String(seconds % 60).padStart(2, '0')}`;
     if (minutes >= LATE_MINUTES) ticket.dataset.age = 'late';
     else if (minutes >= WARN_MINUTES) ticket.dataset.age = 'warn';
+    else delete ticket.dataset.age;
+}
+
+function renderTicket(order) {
+    const ticket = el('li', 'kitchen-ticket');
+    ticket.dataset.ageSeconds = order.age_seconds;
     if (order.age_seconds < NEW_SECONDS) ticket.classList.add('kitchen-new');
     if (order.started) ticket.classList.add('kitchen-started');
 
@@ -86,10 +97,16 @@ function renderTicket(order) {
     const title = el('h2', '', `#${order.order_id}`);
     if (order.age_seconds < NEW_SECONDS) title.append(el('span', 'kitchen-badge', 'NEW'));
     if (order.started) title.append(el('span', 'kitchen-badge kitchen-badge-progress', 'In progress'));
-    head.append(title, el('span', 'kitchen-age', `${minutes} min`));
+    const age = el('span', 'kitchen-age');
+    head.append(title, age);
 
     const doneCount = order.items.filter(item => item.done).length;
     const progress = el('p', 'kitchen-progress', `${doneCount}/${order.items.length} drinks done`);
+    const bar = el('progress', 'kitchen-progress-bar');
+    bar.max = order.items.length;
+    bar.value = doneCount;
+    bar.setAttribute('aria-hidden', 'true'); // the text above already says it
+    progress.append(bar);
 
     const items = el('ul', 'kitchen-items');
     for (const item of order.items) {
@@ -114,6 +131,7 @@ function renderTicket(order) {
     actions.append(done);
 
     ticket.append(head, progress, items, actions);
+    paintAge(ticket);
     return ticket;
 }
 
@@ -133,6 +151,7 @@ async function load() {
         if (needsSignIn(res)) return;
         if (!res.ok) return showError(`Server error (${res.status}). Check the server log. Retrying…`);
         const { open, recent } = await res.json();
+        loadedAt = performance.now();
 
         const ids = new Set(open.map(order => order.order_id));
         if (knownIds && open.some(order => !knownIds.has(order.order_id))) beep();
@@ -144,6 +163,7 @@ async function load() {
         if (focusedKey) document.querySelector(`[data-key="${focusedKey}"]`)?.focus();
 
         count.textContent = open.length;
+        renderStats(open);
         recentCount.textContent = recent.length;
         empty.hidden = open.length > 0;
         status.textContent = `Updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
@@ -151,6 +171,16 @@ async function load() {
     } catch {
         showError('Connection lost. Retrying…');
     }
+}
+
+function renderStats(open) {
+    if (open.length === 0) {
+        stats.textContent = '';
+        return;
+    }
+    const avg = open.reduce((sum, order) => sum + order.age_seconds, 0) / open.length;
+    const oldest = open.reduce((a, b) => (b.age_seconds > a.age_seconds ? b : a));
+    stats.textContent = `Avg wait ${Math.round(avg / 60)} min · Oldest #${oldest.order_id} (${Math.floor(oldest.age_seconds / 60)} min)`;
 }
 
 async function post(path) {
@@ -183,6 +213,8 @@ async function complete(orderId, ticket, doneButton) {
         const res = await post(`/kitchen/orders/${orderId}/complete`);
         if (!res) return;
         if (!res.ok && res.status !== 404) throw new Error(res.status);
+        ticket.classList.add('kitchen-leaving');
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await new Promise(r => setTimeout(r, 250));
         ticket.remove();
         count.textContent = board.children.length;
         empty.hidden = board.children.length > 0;
@@ -208,3 +240,4 @@ undo.addEventListener('click', async () => {
 renderSound();
 load();
 setInterval(load, POLL_MS);
+setInterval(() => board.querySelectorAll('.kitchen-ticket').forEach(paintAge), 1000);

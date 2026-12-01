@@ -7,7 +7,7 @@ function setupMysteryDrink(addToCart) {
     const status = document.getElementById('mystery-status');
     const results = document.getElementById('mystery-results');
     const spin = document.getElementById('mystery-spin');
-    const palette = ['#842446', '#15536c', '#50327c', '#216244', '#a13c21'];
+    const palette = ['#F2B8C6', '#E9A3B8', '#F5C9D4', '#DF91AB', '#EFB0C3', '#D984A1'];
 
     let round = 0;
     let steps = [];
@@ -15,9 +15,14 @@ function setupMysteryDrink(addToCart) {
     let line;
     let animation;
 
-    function showStep() {
+   function showStep() {
         const step = steps[current];
         wheel.replaceChildren();
+
+        const hub = document.createElement('div');
+        hub.className = 'mystery-wheel-hub';
+        wheel.append(hub);
+
         options.replaceChildren();
         wheel.style.transform = '';
 
