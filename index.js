@@ -10,6 +10,12 @@ require('dotenv').config();
 
 // Create express app
 const app = express();
+
+// Trust Render's reverse proxy in production
+if (process.env.NODE_ENV === 'production') {
+    app.set('trust proxy', 1);
+}
+
 const port = process.env.PORT || 3000;
 
 // Set up view engine and static files directory
