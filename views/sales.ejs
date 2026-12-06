@@ -1,3 +1,4 @@
+
 <%
     const money = value => new Intl.NumberFormat('en-US', {
         style: 'currency',
@@ -14,32 +15,39 @@
     <title>Sales report</title>
 
     <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/translation.js" defer></script>
 </head>
 
 <body>
     <header class="navbar">
-        <span class="logo">Manager</span>
+        <span class="logo" data-i18n="Manager">Manager</span>
 
-        <nav class="nav-links" aria-label="Manager tools">
-            <a class="nav-link" href="/manager/orders">Orders</a>
-            <a class="nav-link" href="/manager">Manager</a>
+        <nav class="nav-links" aria-label="Manager tools" data-i18n-aria-label="Manager tools">
+            <a class="nav-link" href="/manager/orders" data-i18n="Orders">Orders</a>
+            <a class="nav-link" href="/manager" data-i18n="Manager">Manager</a>
 
             <a
                 class="nav-link"
                 href="/manager/sales"
                 aria-current="page"
+                data-i18n="Sales report"
             >
                 Sales report
             </a>
         </nav>
+
+        <%- include('partials/language-selector') %>
     </header>
 
     <main class="sales-page">
-        <h1>Sales report</h1>
-        <p>View recorded sales for your selected dates.</p>
+        <h1 data-i18n="Sales report">Sales report</h1>
+
+        <p data-i18n="View recorded sales for your selected dates.">
+            View recorded sales for your selected dates.
+        </p>
 
         <form method="post" action="/manager/logout">
-            <button type="submit">Lock manager access</button>
+            <button type="submit" data-i18n="Lock manager access">Lock manager access</button>
         </form>
 
         <form
@@ -48,7 +56,7 @@
             action="/manager/sales"
         >
             <label>
-                Start date
+                <span data-i18n="Start date">Start date</span>
                 <input
                     type="date"
                     name="start"
@@ -58,7 +66,7 @@
             </label>
 
             <label>
-                End date
+                <span data-i18n="End date">End date</span>
                 <input
                     type="date"
                     name="end"
@@ -67,49 +75,51 @@
                 >
             </label>
 
-            <button class="proceed-checkout-btn" type="submit">
+            <button class="proceed-checkout-btn" type="submit" data-i18n="View report">
                 View report
             </button>
         </form>
 
-        <p>
+        <p data-i18n="Both dates are included. Dates follow the stored database timestamps. Refresh to include new orders.">
             Both dates are included. Dates follow the stored database
             timestamps. Refresh to include new orders.
         </p>
 
-        <section class="sales-metrics" aria-label="Sales summary">
+        <section class="sales-metrics" aria-label="Sales summary" data-i18n-aria-label="Sales summary">
             <article>
-                <h2>Total sales</h2>
+                <h2 data-i18n="Total sales">Total sales</h2>
                 <strong><%= money(summary.revenue) %></strong>
             </article>
 
             <article>
-                <h2>Orders</h2>
+                <h2 data-i18n="Orders">Orders</h2>
                 <strong><%= summary.order_count %></strong>
             </article>
 
             <article>
-                <h2>Drinks sold</h2>
+                <h2 data-i18n="Drinks sold">Drinks sold</h2>
                 <strong><%= units %></strong>
             </article>
 
             <article>
-                <h2>Average order</h2>
+                <h2 data-i18n="Average order">Average order</h2>
                 <strong><%= money(summary.average_order) %></strong>
             </article>
         </section>
 
         <% if (Number(summary.order_count) === 0) { %>
             <p role="status">
-                No sales were recorded during these dates.
-                Choose a different date range.
+                <span data-i18n="No sales were recorded during these dates. Choose a different date range.">
+                    No sales were recorded during these dates.
+                    Choose a different date range.
+                </span>
             </p>
         <% } %>
 
         <section class="sales-panel">
-            <h2>Daily sales</h2>
+            <h2 data-i18n="Daily sales">Daily sales</h2>
 
-            <p>
+            <p data-i18n="Bar lengths show sales relative to the highest-sales day in this range.">
                 Bar lengths show sales relative to the highest-sales
                 day in this range.
             </p>
@@ -118,6 +128,7 @@
                 class="sales-chart"
                 role="img"
                 aria-label="Daily sales bar chart. Exact dates and amounts appear in the table below."
+                data-i18n-aria-label="Daily sales bar chart. Exact dates and amounts appear in the table below."
             >
                 <% daily.forEach(day => { %>
                     <div class="sales-chart-row">
@@ -140,13 +151,13 @@
 
             <div class="sales-table-wrap">
                 <table>
-                    <caption>Daily sales details</caption>
+                    <caption data-i18n="Daily sales details">Daily sales details</caption>
 
                     <thead>
                         <tr>
-                            <th scope="col">Date</th>
-                            <th scope="col">Orders</th>
-                            <th scope="col">Sales</th>
+                            <th scope="col" data-i18n="Date">Date</th>
+                            <th scope="col" data-i18n="Orders">Orders</th>
+                            <th scope="col" data-i18n="Sales">Sales</th>
                         </tr>
                     </thead>
 
@@ -164,17 +175,17 @@
         </section>
 
         <section class="sales-panel">
-            <h2>Best-selling drinks</h2>
+            <h2 data-i18n="Best-selling drinks">Best-selling drinks</h2>
 
             <div class="sales-table-wrap">
                 <table>
-                    <caption>Drinks ranked by quantity sold</caption>
+                    <caption data-i18n="Drinks ranked by quantity sold">Drinks ranked by quantity sold</caption>
 
                     <thead>
                         <tr>
-                            <th scope="col">Drink</th>
-                            <th scope="col">Quantity</th>
-                            <th scope="col">Line sales</th>
+                            <th scope="col" data-i18n="Drink">Drink</th>
+                            <th scope="col" data-i18n="Quantity">Quantity</th>
+                            <th scope="col" data-i18n="Line sales">Line sales</th>
                         </tr>
                     </thead>
 
@@ -189,7 +200,7 @@
 
                         <% if (!products.length) { %>
                             <tr>
-                                <td colspan="3">
+                                <td colspan="3" data-i18n="No drinks sold in this range.">
                                     No drinks sold in this range.
                                 </td>
                             </tr>
@@ -198,7 +209,7 @@
                 </table>
             </div>
 
-            <p>
+            <p data-i18n="Line sales use saved quantities and unit prices, including topping charges recorded in those prices. Total sales use saved order totals; historical differences can cause these totals to differ. These figures do not calculate profit, refunds, or tax separately.">
                 Line sales use saved quantities and unit prices,
                 including topping charges recorded in those prices.
                 Total sales use saved order totals; historical

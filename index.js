@@ -6,6 +6,8 @@ const { rateLimit } = require('express-rate-limit');
 const { createHmac, randomInt, scrypt, timingSafeEqual } = require('node:crypto');
 const { promisify } = require('node:util');
 const { registerCustomerApi } = require('./customer-api');
+const { createAssistantRouter } = require('./assistant-api');
+const { createWeatherRouter } = require('./weather-api');
 require('dotenv').config();
 
 // Create express app
@@ -21,8 +23,8 @@ const port = process.env.PORT || 3000;
 // Set up view engine and static files directory
 app.set("view engine", "ejs");
 app.use(express.static('public'));
-app.use(express.json());
-app.use(express.urlencoded({ extended: false }));
+// app.use(express.json());
+// app.use(express.urlencoded({ extended: false }));
 
 // Create database pool
 const pool = new Pool({
@@ -37,6 +39,14 @@ const pool = new Pool({
 const appOrigin = process.env.APP_ORIGIN;
 const sessionSecret = process.env.SESSION_SECRET;
 const passwordHashPattern = /^[a-f0-9]{32}:[a-f0-9]{128}$/i;
+// Validate required environment variables for machine translation
+const azureTranslatorKey = process.env.AZURE_TRANSLATOR_KEY;
+const azureTranslatorEndpoint = process.env.AZURE_TRANSLATOR_ENDPOINT;
+const azureTranslatorRegion = process.env.AZURE_TRANSLATOR_REGION;
+
+if (!azureTranslatorKey || !azureTranslatorEndpoint || !azureTranslatorRegion) {
+    throw new Error('Missing Azure Translator configuration in .env.');
+}
 
 if (!appOrigin ||
     !/^[a-f0-9]{64}$/i.test(sessionSecret ?? '') ||
@@ -52,6 +62,35 @@ if (appUrl.origin !== appOrigin ||
     (process.env.NODE_ENV === 'production' && !secureCookie)) {
     throw new Error('APP_ORIGIN must be the site origin. Production requires HTTPS.');
 }
+
+// Add-on prices in cents; keep in sync with ADD_ONS in public/js/client.js
+const ADD_ON_PRICES = {
+    'boba': 50,
+    'grass-jelly': 50,
+    'pudding': 50,
+    'aloe-vera': 50,
+    'lychee-jelly': 50,
+    'coconut-jelly': 50,
+    'crystal-boba': 50,
+    'cheese-foam': 100
+};
+
+const MYSTERY_PRICE_CENTS = 850;
+const MYSTERY_CATEGORIES = ['Milk Tea', 'Fruit & Green Tea', 'Slush & Latte', 'Seasonal'];
+const SUGAR_LEVELS = ['0%', '25%', '50%', '75%', '100%'];
+const ICE_LEVELS = ['No ice', 'Less ice', 'Regular ice', 'Extra ice'];
+
+app.use('/api/kiosk/assistant', createAssistantRouter({
+    pool,
+    appOrigin,
+    sugarLevels: SUGAR_LEVELS,
+    iceLevels: ICE_LEVELS,
+    addOnPrices: ADD_ON_PRICES
+}));
+app.use('/api/kiosk/weather', createWeatherRouter());
+
+app.use(express.json());
+app.use(express.urlencoded({ extended: false }));
 
 function parsePasswordHash(value) {
     const [saltHex, hashHex] = value.split(':');
@@ -170,6 +209,134 @@ for (const [role, { password: expected, sessionMs, view, allowedRoles }] of Obje
 const { registerSalesReport } = require('./sales-report');
 registerSalesReport(app, pool);
 
+
+
+// -----------------------------------------
+// Azure Translator API
+// -----------------------------------------
+
+const supportedLanguages = ['es', 'fr', 'zh-Hans', 'ja'];
+
+const limitTranslationRequests = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 100,
+    standardHeaders: true,
+    legacyHeaders: false
+});
+
+app.post('/api/translate', limitTranslationRequests, async (req, res) => {
+    const targetLanguage = req.body?.to;
+
+    // Support both the old single-text format and the new batch format.
+    const isBatchRequest = Array.isArray(req.body?.texts);
+
+    const texts = isBatchRequest
+        ? req.body.texts
+        : [req.body?.text];
+
+    // Validate the incoming request.
+    if (
+        !supportedLanguages.includes(targetLanguage) ||
+        !Array.isArray(texts) ||
+        texts.length === 0 ||
+        texts.length > 100 ||
+        !texts.every(text =>
+            typeof text === 'string' &&
+            text.trim().length > 0 &&
+            text.length <= 5000
+        )
+    ) {
+        return res.status(400).json({
+            error: 'Invalid translation request.'
+        });
+    }
+
+    try {
+        const endpoint = azureTranslatorEndpoint.replace(/\/+$/, '');
+
+        const translationUrl = new URL('/translate', endpoint);
+        translationUrl.searchParams.set('api-version', '3.0');
+        translationUrl.searchParams.set('to', targetLanguage);
+
+        // Send every text string in one Azure request.
+        const azureResponse = await fetch(translationUrl, {
+            signal: AbortSignal.timeout(20000),
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Ocp-Apim-Subscription-Key': azureTranslatorKey,
+                'Ocp-Apim-Subscription-Region': azureTranslatorRegion
+            },
+            body: JSON.stringify(
+                texts.map(text => ({ Text: text }))
+            )
+        });
+
+        if (!azureResponse.ok) {
+            const errorDetails = await azureResponse.text();
+
+            console.error(
+                'Azure Translator error:',
+                azureResponse.status,
+                errorDetails
+            );
+
+            // Preserve throttling information for the frontend.
+            if (azureResponse.status === 429) {
+                const retryAfter = azureResponse.headers.get('Retry-After');
+
+                if (retryAfter) {
+                    res.set('Retry-After', retryAfter);
+                }
+
+                return res.status(429).json({
+                    error: 'Translation service is temporarily busy. Please try again shortly.'
+                });
+            }
+
+            return res.status(502).json({
+                error: 'Translation service is currently unavailable.'
+            });
+        }
+
+        const result = await azureResponse.json();
+
+        // Azure returns translations in the same order as the input texts.
+        const translations = result.map(item =>
+            item?.translations?.[0]?.text
+        );
+
+        if (
+            translations.length !== texts.length ||
+            !translations.every(text => typeof text === 'string')
+        ) {
+            throw new Error('Unexpected Azure Translator response.');
+        }
+
+        // Preserve compatibility with existing single-text requests.
+        if (!isBatchRequest) {
+            return res.json({
+                translatedText: translations[0],
+                language: targetLanguage
+            });
+        }
+
+        return res.json({
+            translations,
+            language: targetLanguage
+        });
+
+    } catch (err) {
+        console.error('Translation request failed:', err);
+
+        return res.status(500).json({
+            error: 'Could not translate the requested text.'
+        });
+    }
+});
+
+
+
 // Add process hook to gracefully shutdown pool
 process.on('SIGINT', function() {
     pool.end();
@@ -211,22 +378,7 @@ app.get('/checkout', (req, res) => {
     res.render('checkout');
 });
 
-// Add-on prices in cents; keep in sync with ADD_ONS in public/js/client.js
-const ADD_ON_PRICES = {
-    'boba': 50,
-    'grass-jelly': 50,
-    'pudding': 50,
-    'aloe-vera': 50,
-    'lychee-jelly': 50,
-    'coconut-jelly': 50,
-    'crystal-boba': 50,
-    'cheese-foam': 100
-};
 
-const MYSTERY_PRICE_CENTS = 850;
-const MYSTERY_CATEGORIES = ['Milk Tea', 'Fruit & Green Tea', 'Slush & Latte', 'Seasonal'];
-const SUGAR_LEVELS = ['0%', '25%', '50%', '75%', '100%'];
-const ICE_LEVELS = ['No ice', 'Less ice', 'Regular ice', 'Extra ice'];
 
 const GUEST_CUSTOMER_ID = 0;
 const DEFAULT_EMPLOYEE_ID = 1;

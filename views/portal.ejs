@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,28 +8,38 @@
     <title><%= vendor %> (<%= team %>)</title>
 
     <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/translation.js" defer></script>
 </head>
 
 <body>
+    <header class="navbar">
+        <a class="logo" href="/" aria-label="POS portal" data-i18n-aria-label="POS portal">
+            <%= vendor %>
+        </a>
+
+        <%- include('partials/language-selector') %>
+    </header>
+
     <main class="checkout-page">
         <section class="checkout-card">
             <h1><%= vendor %> (<%= team %>)</h1>
-            <p>Select an interface.</p>
+
+            <p data-i18n="Select an interface.">Select an interface.</p>
 
             <div class="portal-links">
-                <a class="proceed-checkout-btn" href="/kiosk">
+                <a class="proceed-checkout-btn" href="/kiosk" data-i18n="Customer Kiosk">
                     Customer Kiosk
                 </a>
 
-                <a class="proceed-checkout-btn" href="/manager">
+                <a class="proceed-checkout-btn" href="/manager" data-i18n="Manager Dashboard">
                     Manager Dashboard
                 </a>
 
-                <a class="proceed-checkout-btn" href="/kitchen">
+                <a class="proceed-checkout-btn" href="/kitchen" data-i18n="Kitchen Display">
                     Kitchen Display
                 </a>
 
-                <a class="proceed-checkout-btn" href="/cashier">
+                <a class="proceed-checkout-btn" href="/cashier" data-i18n="Cashier Terminal">
                     Cashier Terminal
                 </a>
             </div>

@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,7 +7,7 @@
     <title>Kitchen Display</title>
     <link rel="stylesheet" href="/css/style.css">
     <link rel="stylesheet" href="/css/kitchen-accessibility.css">
-
+    <script src="/js/translation.js" defer></script>
     <% if (kitchenUnlocked) { %>
         <script src="/js/kitchen.js" defer></script>
         <script src="/js/kitchen-accessibility.js" defer></script>
@@ -17,9 +18,14 @@
     <%- include('partials/staff-login', { label: 'Kitchen', action: '/kitchen/login', button: 'Open kitchen display', loginError }) %>
     <% } else { %>
     <header class="navbar kitchen-bar">
-        <a class="logo" href="/" aria-label="Return to the POS portal">
+        <a class="logo"
+           href="/"
+           aria-label="Return to the POS portal"
+           data-i18n-aria-label="Return to the POS portal">
             Kitchen
         </a>
+
+        <%- include('partials/language-selector') %>
 
         <p id="kitchen-status" class="kitchen-status" role="status">
             Loading orders…
@@ -35,7 +41,8 @@
             <button id="kitchen-sound"
                     class="kitchen-signout"
                     type="button"
-                    aria-pressed="true">
+                    aria-pressed="true"
+                    data-i18n="Sound on">
                 Sound on
             </button>
 
@@ -45,7 +52,8 @@
                         class="kitchen-accessibility-toggle"
                         id="kitchen-accessibility-toggle"
                         aria-expanded="false"
-                        aria-controls="kitchen-accessibility-panel">
+                        aria-controls="kitchen-accessibility-panel"
+                        data-i18n="Accessibility">
                     Accessibility
                 </button>
 
@@ -53,15 +61,17 @@
                     id="kitchen-accessibility-panel"
                     role="group"
                     aria-label="Kitchen accessibility settings"
+                    data-i18n-aria-label="Kitchen accessibility settings"
                     hidden>
 
-                    <span class="kitchen-accessibility-label">
+                    <span class="kitchen-accessibility-label" data-i18n="Text size">
                         Text size
                     </span>
 
                     <button type="button"
                             id="kitchen-text-decrease"
                             aria-label="Decrease text size"
+                            data-i18n-aria-label="Decrease text size"
                             disabled>
                         A−
                     </button>
@@ -74,20 +84,24 @@
 
                     <button type="button"
                             id="kitchen-text-increase"
-                            aria-label="Increase text size">
+                            aria-label="Increase text size"
+                            data-i18n-aria-label="Increase text size">
                         A+
                     </button>
 
                     <button type="button"
                             id="kitchen-contrast-toggle"
-                            aria-pressed="false">
+                            aria-pressed="false"
+                            data-i18n="High contrast">
                         High contrast
                     </button>
                 </div>
             </div>
 
             <form method="post" action="/kitchen/logout">
-                <button class="nav-link kitchen-signout" type="submit">
+                <button class="nav-link kitchen-signout"
+                        type="submit"
+                        data-i18n="Sign out">
                     Sign out
                 </button>
             </form>
@@ -95,14 +109,33 @@
     </header>
 
     <main class="kitchen-page">
-        <h1 class="kitchen-heading">Open orders <span id="kitchen-count" class="cart-badge">0</span></h1>
+        <h1 class="kitchen-heading">
+            <span data-i18n="Open orders">Open orders</span>
+            <span id="kitchen-count" class="cart-badge">0</span>
+        </h1>
+
         <p id="kitchen-stats" class="kitchen-stats"></p>
-        <p id="kitchen-empty" class="no-items" hidden>No open orders. New orders appear here automatically.</p>
+
+        <p id="kitchen-empty"
+           class="no-items"
+           hidden
+           data-i18n="No open orders. New orders appear here automatically.">
+            No open orders. New orders appear here automatically.
+        </p>
+
         <ol id="kitchen-board" class="kitchen-board"></ol>
 
         <details class="kitchen-recent">
-            <summary>Recently completed (<span id="kitchen-recent-count">0</span>)</summary>
-            <p class="kitchen-mods">Orders finished in the last hour. Recall one to put it back on the board.</p>
+            <summary>
+                <span data-i18n="Recently completed">Recently completed</span>
+                (<span id="kitchen-recent-count">0</span>)
+            </summary>
+
+            <p class="kitchen-mods"
+               data-i18n="Orders finished in the last hour. Recall one to put it back on the board.">
+                Orders finished in the last hour. Recall one to put it back on the board.
+            </p>
+
             <ul id="kitchen-recent-list" class="kitchen-recent-list"></ul>
         </details>
     </main>

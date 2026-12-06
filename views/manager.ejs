@@ -6,6 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Manage Menu</title>
     <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/translation.js" defer></script>
+
     <style>
         .low-stock-warning {
             background: #fff3cd;
@@ -42,61 +44,153 @@
         }
     </style>
 </head>
+
 <body>
     <% if (!managerUnlocked) { %>
-    <%- include('partials/staff-login', { label: 'Manager', action: '/manager/login', button: 'Unlock dashboard', loginError }) %>
+
+        <%- include('partials/staff-login', {
+            label: 'Manager',
+            action: '/manager/login',
+            button: 'Unlock dashboard',
+            loginError
+        }) %>
+
     <% } else { %>
+
     <%
-        const categories = [...new Set(items.map(item => item.category || 'Uncategorized'))];
+        const categories = [...new Set(
+            items.map(item => item.category || 'Uncategorized')
+        )];
 
         const lowStockItems = items.filter(item =>
             Number(item.quantity_in_stock) <= Number(item.low_stock_threshold)
         );
     %>
+
     <header class="navbar">
-        <a class="logo" href="/" aria-label="Return to menu">Menu</a>
-        <nav class="nav-links" aria-label="Main">
-            <a class="nav-link" href="/manager/orders">Orders</a>
-            <a class="nav-link" href="/manager" aria-current="page">Manager</a>
-            <a class="nav-link" href="/manager/sales">Sales report</a>
-            <!-- <a href="/checkout" class="checkout-btn">Checkout</a> -->
+        <a
+            class="logo"
+            href="/"
+            aria-label="Return to menu"
+            data-i18n-aria-label="Return to menu"
+        >Menu</a>
+
+        <%- include('partials/language-selector') %>
+
+        <nav
+            class="nav-links"
+            aria-label="Main"
+            data-i18n-aria-label="Main"
+        >
+            <a class="nav-link" href="/manager/orders" data-i18n="Orders">
+                Orders
+            </a>
+
+            <a
+                class="nav-link"
+                href="/manager"
+                aria-current="page"
+                data-i18n="Manager"
+            >
+                Manager
+            </a>
+
+            <a class="nav-link" href="/manager/sales" data-i18n="Sales report">
+                Sales report
+            </a>
         </nav>
     </header>
 
     <main class="checkout-page">
         <section class="checkout-card" aria-labelledby="manager-heading">
-            <a class="back-to-menu" href="/">← Back to menu</a>
-            <p class="eyebrow">Manager view</p>
-            <h1 id="manager-heading">Manage menu</h1>
+
+            <a class="back-to-menu" href="/" data-i18n="← Back to menu">
+                ← Back to menu
+            </a>
+
+            <p class="eyebrow" data-i18n="Manager view">
+                Manager view
+            </p>
+
+            <h1 id="manager-heading" data-i18n="Manage menu">
+                Manage menu
+            </h1>
+
             <form method="post" action="/manager/logout">
-                <button type="submit">Lock manager access</button>
+                <button type="submit" data-i18n="Lock manager access">
+                    Lock manager access
+                </button>
             </form>
 
-            <p class="manager-hint">Change a drink's price or mark it sold out. Sold-out drinks stay on the menu but can't be ordered.</p>
+            <p
+                class="manager-hint"
+                data-i18n="Change a drink's price or mark it sold out. Sold-out drinks stay on the menu but can't be ordered."
+            >
+                Change a drink's price or mark it sold out. Sold-out drinks stay on the menu but can't be ordered.
+            </p>
 
             <!-- Low Stock Warning Section -->
+
             <% if (lowStockItems.length > 0) { %>
+
                 <div class="low-stock-warning" role="alert">
-                    <h2>⚠ Low Inventory Warning</h2>
-                    <p>The following items are at or below their low-stock threshold:</p>
+
+                    <h2 data-i18n="⚠ Low Inventory Warning">
+                        ⚠ Low Inventory Warning
+                    </h2>
+
+                    <p data-i18n="The following items are at or below their low-stock threshold:">
+                        The following items are at or below their low-stock threshold:
+                    </p>
+
                     <ul>
                         <% lowStockItems.forEach(function(item) { %>
                             <li>
-                                <strong><%= item.name %></strong>:
-                                <span class="stock-count"><%= item.quantity_in_stock %></span>
-                                remaining
-                                (Low-stock threshold: <%= item.low_stock_threshold %>)
+                                <strong data-i18n="<%= item.name %>">
+                                    <%= item.name %>
+                                </strong>:
+
+                                <span class="stock-count">
+                                    <%= item.quantity_in_stock %>
+                                </span>
+
+                                <span data-i18n="remaining">
+                                    remaining
+                                </span>
+
+                                (
+                                <span data-i18n="Low-stock threshold:">
+                                    Low-stock threshold:
+                                </span>
+
+                                <%= item.low_stock_threshold %>
+                                )
                             </li>
                         <% }); %>
                     </ul>
+
                 </div>
+
             <% } else { %>
-                <p class="stock-ok">✓ All menu items are above their low-stock thresholds.</p>
+
+                <p
+                    class="stock-ok"
+                    data-i18n="✓ All menu items are above their low-stock thresholds."
+                >
+                    ✓ All menu items are above their low-stock thresholds.
+                </p>
+
             <% } %>
+
             <!-- End Low Stock Warning Section -->
 
-            <h2 class="manager-category">Add New Drink</h2>
+
+            <h2 class="manager-category" data-i18n="Add New Drink">
+                Add New Drink
+            </h2>
+
             <!-- Add New Drink Form -->
+
             <form class="manager-form" method="post" action="/manager/items/add">
 
                 <label class="manager-name">
@@ -104,12 +198,14 @@
                         name="name"
                         type="text"
                         placeholder="Drink name"
+                        data-i18n-placeholder="Drink name"
                         required
                     >
                 </label>
 
                 <label class="manager-price">
-                    <span>Price $</span>
+                    <span data-i18n="Price $">Price $</span>
+
                     <input
                         name="price"
                         type="number"
@@ -126,60 +222,148 @@
                         type="checkbox"
                         checked
                     >
-                    <span>Available</span>
+
+                    <span data-i18n="Available">Available</span>
                 </label>
 
                 <label>
-                    <span>Category</span>
+                    <span data-i18n="Category">Category</span>
+
                     <select name="category" required>
                         <% categories.forEach(function(cat) { %>
-                            <option value="<%= cat %>"><%= cat %></option>
+                            <option
+                                value="<%= cat %>"
+                                data-i18n="<%= cat %>"
+                            >
+                                <%= cat %>
+                            </option>
                         <% }); %>
                     </select>
                 </label>
 
-                <button class="manager-save" type="submit">
+                <button
+                    class="manager-save"
+                    type="submit"
+                    data-i18n="Add Drink"
+                >
                     Add Drink
                 </button>
 
             </form>
+
             <!-- End of Add New Drink Form -->
 
+
             <% categories.forEach(function(cat) { %>
-                <h2 class="manager-category"><%= cat %></h2>
+
+                <h2
+                    class="manager-category"
+                    data-i18n="<%= cat %>"
+                >
+                    <%= cat %>
+                </h2>
+
                 <ul class="manager-list">
-                    <% items.filter(item => (item.category || 'Uncategorized') === cat).forEach(function(item) {
+
+                    <% items.filter(item =>
+                        (item.category || 'Uncategorized') === cat
+                    ).forEach(function(item) {
+
                         const id = item.menu_item_id;
+
                     %>
+
                         <li id="item-<%= id %>" class="manager-row">
-                            <form class="manager-form" method="post" action="/manager/items/<%= id %>">
-                                <span class="manager-name"><%= item.name %></span>
+
+                            <form
+                                class="manager-form"
+                                method="post"
+                                action="/manager/items/<%= id %>"
+                            >
+
+                                <span
+                                    class="manager-name"
+                                    data-i18n="<%= item.name %>"
+                                >
+                                    <%= item.name %>
+                                </span>
 
                                 <label class="manager-price">
-                                    <span>Price $</span>
-                                    <input name="price" type="number" min="0" max="100" step="0.01" required
-                                           value="<%= Number(item.current_price).toFixed(2) %>" aria-label="Price for <%= item.name %>">
+
+                                    <span data-i18n="Price $">
+                                        Price $
+                                    </span>
+
+                                    <input
+                                        name="price"
+                                        type="number"
+                                        min="0"
+                                        max="100"
+                                        step="0.01"
+                                        required
+                                        value="<%= Number(item.current_price).toFixed(2) %>"
+                                        aria-label="Price for <%= item.name %>"
+                                        data-i18n-aria-label="Price for <%= item.name %>"
+                                    >
+
                                 </label>
 
                                 <label class="manager-available">
-                                    <input name="is_available" type="checkbox"<%= Number(item.is_available) === 1 ? ' checked' : '' %>>
-                                    <span>Available</span>
+
+                                    <input
+                                        name="is_available"
+                                        type="checkbox"<%= Number(item.is_available) === 1 ? ' checked' : '' %>
+                                    >
+
+                                    <span data-i18n="Available">
+                                        Available
+                                    </span>
+
                                 </label>
 
-                                <button class="manager-save" type="submit">Save</button>
+                                <button
+                                    class="manager-save"
+                                    type="submit"
+                                    data-i18n="Save"
+                                >
+                                    Save
+                                </button>
 
                                 <% if (savedId === id) { %>
-                                    <span class="manager-status" role="status">Saved</span>
+
+                                    <span
+                                        class="manager-status"
+                                        role="status"
+                                        data-i18n="Saved"
+                                    >
+                                        Saved
+                                    </span>
+
                                 <% } else if (errorId === id) { %>
-                                    <span class="manager-status manager-status-error" role="alert">Enter a price from 0 to 100</span>
+
+                                    <span
+                                        class="manager-status manager-status-error"
+                                        role="alert"
+                                        data-i18n="Enter a price from 0 to 100"
+                                    >
+                                        Enter a price from 0 to 100
+                                    </span>
+
                                 <% } %>
+
                             </form>
+
                         </li>
+
                     <% }); %>
+
                 </ul>
+
             <% }); %>
+
         </section>
     </main>
+
     <% } %>
 </body>
 </html>

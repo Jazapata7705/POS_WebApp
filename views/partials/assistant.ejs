@@ -1,0 +1,43 @@
+<button type="button" id="assistant-open" aria-haspopup="dialog" hidden>
+    <span aria-hidden="true">🧋</span>
+    <span data-i18n="Ask the drink assistant">Ask the drink assistant</span>
+</button>
+
+<dialog id="assistant-dialog" class="customization-dialog assistant-dialog" aria-labelledby="assistant-title">
+    <header class="assistant-header">
+        <span class="assistant-avatar" aria-hidden="true">🧋</span>
+        <div>
+            <h2 id="assistant-title" data-i18n="Drink assistant">Drink assistant</h2>
+            <p data-i18n="80° Boba menu help">80° Boba menu help</p>
+        </div>
+        <button type="button" id="assistant-close" aria-label="Close drink assistant"
+            data-i18n-aria-label="Close drink assistant">&times;</button>
+    </header>
+
+    <div class="assistant-conversation" id="assistant-conversation">
+        <section id="assistant-welcome" aria-labelledby="assistant-welcome-title">
+            <h3 id="assistant-welcome-title" data-i18n="What are you craving?">What are you craving?</h3>
+            <p data-i18n="Find a drink, compare prices, or pick your toppings.">Find a drink, compare prices, or pick your toppings.</p>
+            <div class="assistant-prompts">
+                <button type="button" data-assistant-prompt data-i18n="What fruity drinks do you have?">What fruity drinks do you have?</button>
+                <button type="button" data-assistant-prompt data-i18n="What can I get for under $7?">What can I get for under $7?</button>
+                <button type="button" data-assistant-prompt data-i18n="What toppings can I add?">What toppings can I add?</button>
+            </div>
+        </section>
+        <div id="assistant-log" role="log" aria-labelledby="assistant-title" aria-relevant="additions"
+            tabindex="0" hidden></div>
+    </div>
+
+    <footer class="assistant-composer">
+        <p id="assistant-status" role="status" aria-atomic="true" lang="en"></p>
+        <form id="assistant-form">
+            <label for="assistant-message" data-i18n="Your question">Your question</label>
+            <div class="assistant-input-row">
+                <input id="assistant-message" type="text" maxlength="500" autocomplete="off"
+                    aria-describedby="assistant-help" required>
+                <button type="submit" id="assistant-send" data-i18n="Send">Send</button>
+            </div>
+        </form>
+        <p id="assistant-help" data-i18n="Please keep personal details out of the chat.">Please keep personal details out of the chat.</p>
+    </footer>
+</dialog>
