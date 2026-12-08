@@ -18,6 +18,16 @@
         .checkout-rewards-actions button, .checkout-rewards-lookup { min-height: 2.75rem; padding: .55rem .9rem; font: inherit; font-weight: 700; cursor: pointer; }
         .checkout-rewards-account, .checkout-rewards-join { margin-top: 1rem; padding: .85rem; border: 1px solid #c9d6df; border-radius: 8px; }
         .checkout-rewards-status { min-height: 1.5rem; }
+        .checkout-payment-dialog { border: 0; padding: 0; border-radius: 12px; width: min(32rem, calc(100% - 2rem)); box-shadow: 0 8px 32px rgba(0,0,0,.25); }
+        .checkout-payment-dialog::backdrop { background: rgba(0,0,0,.55); }
+        .checkout-payment-content { padding: 1.5rem; }
+        .checkout-payment-content h2 { margin-top: 0; }
+        .checkout-payment-methods { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: 1rem 0; }
+        .checkout-payment-methods button, .checkout-quick-cash button { min-height: 2.75rem; padding: .55rem .9rem; font: inherit; font-weight: 700; cursor: pointer; }
+        .checkout-payment-methods button[aria-pressed="true"] { background: #2d6277; color: white; }
+        .checkout-cash-input { width: 100%; min-height: 2.75rem; padding: .55rem .7rem; font: inherit; }
+        .checkout-quick-cash { display: flex; flex-wrap: wrap; gap: .4rem; margin: .6rem 0; }
+        .checkout-payment-error { min-height: 1.5rem; color: #a51d36; }
     </style>
 
     <script src="/js/translation.js" defer></script>
@@ -50,7 +60,7 @@
                 <span class="confirmation-mark" aria-hidden="true">✓</span>
                 <div>
                     <h2>Order <span id="order-number"></span> confirmed</h2>
-                    <p data-i18n="Your order has been sent to the store.">Your order has been sent to the store.</p>
+                    <p id="order-confirmation-message" data-i18n="Your order has been sent to the store.">Your order has been sent to the store.</p>
                 </div>
             </div>
 
@@ -71,7 +81,7 @@
             </div>
 
             <div id="checkout-actions" class="checkout-actions">
-                <button id="confirm-order-btn" class="confirm-order-btn" type="button" data-i18n="Confirm order">Confirm order</button>
+                <button id="confirm-order-btn" class="confirm-order-btn" type="button" data-i18n="Continue to payment">Continue to payment</button>
                 <a id="start-new-order" class="proceed-checkout-btn" href="/" hidden data-i18n="Start a new order">Start a new order</a>
             </div>
         </section>
@@ -80,7 +90,7 @@
     <dialog id="checkout-rewards-dialog" class="checkout-rewards-dialog" aria-labelledby="checkout-rewards-title">
         <div class="checkout-rewards-content">
             <h2 id="checkout-rewards-title">Rewards account</h2>
-            <p>Look up your email to see your rewards balance or create an account. This page sends your order to the store but does not take payment. Use the same email where you pay to earn points or redeem a free drink. You can skip this step.</p>
+            <p>Look up your email to see your rewards balance or create an account. Use this account for points from your order. You can skip this step.</p>
             <form id="checkout-rewards-lookup" novalidate>
                 <label for="checkout-rewards-email">Email address</label>
                 <input id="checkout-rewards-email" type="email" autocomplete="email" maxlength="254" required>
@@ -101,6 +111,35 @@
                 <button id="checkout-rewards-continue" type="button" disabled>Continue to order</button>
             </div>
         </div>
+    </dialog>
+
+    <dialog id="checkout-payment-dialog" class="checkout-payment-dialog" aria-labelledby="checkout-payment-title">
+        <form id="checkout-payment-form" class="checkout-payment-content" novalidate>
+            <h2 id="checkout-payment-title" data-i18n="Payment">Payment</h2>
+            <p><span data-i18n="Amount due:">Amount due:</span> <strong id="checkout-payment-due">$0.00</strong></p>
+
+            <div id="checkout-payment-methods" class="checkout-payment-methods" role="group" aria-label="Payment method" data-i18n-aria-label="Payment method">
+                <button type="button" data-method="cash" aria-pressed="true" data-i18n="Cash">Cash</button>
+                <button type="button" data-method="card" aria-pressed="false" data-i18n="Card">Card</button>
+            </div>
+
+            <div id="checkout-cash-panel">
+                <label for="checkout-cash-tendered" data-i18n="Cash received">Cash received</label>
+                <input id="checkout-cash-tendered" class="checkout-cash-input" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">
+                <div id="checkout-quick-cash" class="checkout-quick-cash" role="group" aria-label="Quick cash amounts" data-i18n-aria-label="Quick cash amounts"></div>
+                <p aria-live="polite"><span data-i18n="Change due:">Change due:</span> <span id="checkout-change-due">—</span></p>
+            </div>
+
+            <p id="checkout-card-panel" hidden data-i18n="For this demo, card payment is recorded but your card is not charged.">
+                For this demo, card payment is recorded but your card is not charged.
+            </p>
+            <p id="checkout-payment-error" class="checkout-payment-error" role="alert"></p>
+
+            <div class="checkout-rewards-actions">
+                <button type="button" id="checkout-payment-cancel" data-i18n="Cancel">Cancel</button>
+                <button type="submit" id="checkout-payment-submit" data-i18n="Complete payment">Complete payment</button>
+            </div>
+        </form>
     </dialog>
 </body>
 </html>

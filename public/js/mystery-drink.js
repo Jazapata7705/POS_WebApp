@@ -7,6 +7,9 @@ function setupMysteryDrink(addToCart) {
     const status = document.getElementById('mystery-status');
     const results = document.getElementById('mystery-results');
     const spin = document.getElementById('mystery-spin');
+    const finishOptions = document.getElementById('mystery-finish-options');
+    const cupSize = document.getElementById('mystery-cup-size');
+    const temperature = document.getElementById('mystery-temperature');
     const palette = ['#F2B8C6', '#E9A3B8', '#F5C9D4', '#DF91AB', '#EFB0C3', '#D984A1'];
 
     let round = 0;
@@ -14,6 +17,24 @@ function setupMysteryDrink(addToCart) {
     let current = 0;
     let line;
     let animation;
+
+    function updateFinalChoice() {
+        if (!line) return;
+        line.size = cupSize.value;
+        line.temperature = temperature.value;
+        line.mysteryIce ??= line.ice;
+        line.ice = line.temperature === 'Hot' ? 'No ice' : line.mysteryIce;
+
+        const iceResult = Array.from(results.children).find(item =>
+            item.textContent.startsWith('Ice level:')
+        );
+        if (iceResult) iceResult.textContent = `Ice level: ${line.ice}`;
+
+        if (!steps[current]) {
+            const sizeExtra = CUP_SIZE_EXTRA_CENTS[line.size] || 0;
+            spin.textContent = `Add to order · ${formatMoney(line.baseCents + sizeExtra)}`;
+        }
+    }
 
    function showStep() {
         const step = steps[current];
@@ -28,11 +49,13 @@ function setupMysteryDrink(addToCart) {
 
         if (!step) {
             wheel.parentElement.hidden = true;
+            finishOptions.hidden = false;
             heading.textContent = 'Your drink is ready';
-            spin.textContent = `Add to order · ${formatMoney(line.baseCents)}`;
+            updateFinalChoice();
             return;
         }
 
+        finishOptions.hidden = true;
         wheel.parentElement.hidden = false;
         heading.textContent = step.title;
         spin.textContent = 'Spin';
@@ -62,6 +85,12 @@ function setupMysteryDrink(addToCart) {
         current = 0;
         steps = [];
         line = null;
+        cupSize.value = 'small';
+        temperature.value = 'Cold';
+        const hotOption = [...temperature.options].find(option => option.value === 'Hot');
+        hotOption.hidden = false;
+        hotOption.disabled = false;
+        finishOptions.hidden = true;
         results.replaceChildren();
         options.replaceChildren();
         wheel.parentElement.hidden = true;
@@ -76,6 +105,11 @@ function setupMysteryDrink(addToCart) {
             if (activeRound !== round) return;
 
             line = data.line;
+            line.mysteryIce = line.ice;
+            const hotOption = [...temperature.options].find(option => option.value === 'Hot');
+            hotOption.hidden = !line.supportsHot;
+            hotOption.disabled = !line.supportsHot;
+            temperature.value = 'Cold';
             const drinkIndex = data.drinks.findIndex(drink => drink.id === line.id);
             const label = id => ADD_ONS_BY_ID.get(id).label;
 
@@ -105,6 +139,8 @@ function setupMysteryDrink(addToCart) {
                 }))
             ];
 
+            updateFinalChoice();
+
             showStep();
         } catch (error) {
             if (activeRound !== round) return;
@@ -121,6 +157,9 @@ function setupMysteryDrink(addToCart) {
         loadWheel();
     });
 
+    cupSize.addEventListener('change', updateFinalChoice);
+    temperature.addEventListener('change', updateFinalChoice);
+
     dialog.addEventListener('close', () => {
         round += 1;
         animation?.cancel();
@@ -135,6 +174,7 @@ function setupMysteryDrink(addToCart) {
         const step = steps[current];
 
         if (!step) {
+            updateFinalChoice();
             if (addToCart(line)) dialog.close();
             else status.textContent = 'Could not save your drink. Try adding it again.';
             return;

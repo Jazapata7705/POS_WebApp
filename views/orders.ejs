@@ -67,11 +67,16 @@
                                     <li>
                                         <%= item.quantity %> × <%= item.name %>
 
-                                        <% if (managerView) { %>
-                                            <span>
-                                                (<%= item.is_reward_redemption ? 'Free reward drink' : `${money(item.unit_price)} each` %>)
-                                            </span>
-                                        <% } %>
+                                        <span>
+                                            <% if (/\bwater\b/i.test(item.name)) { %>
+                                                (<span data-i18n="Free">Free</span>)
+                                            <% } else { %>
+                                                (<%= item.cup_size[0].toUpperCase() + item.cup_size.slice(1) %> · <%= item.temperature %>
+                                                <% if (managerView) { %>
+                                                    · <%= item.is_reward_redemption ? 'Free reward drink' : `${money(item.unit_price)} each` %>
+                                                <% } %>)
+                                            <% } %>
+                                        </span>
                                     </li>
                                 <% }); %>
                             </ul>

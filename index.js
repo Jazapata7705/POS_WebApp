@@ -72,13 +72,28 @@ const ADD_ON_PRICES = {
     'lychee-jelly': 50,
     'coconut-jelly': 50,
     'crystal-boba': 50,
-    'cheese-foam': 100
+    'cheese-foam': 100,
+    'crema': 50
 };
 
 const MYSTERY_PRICE_CENTS = 850;
+const CUP_SIZE_PRICE_CENTS = { small: 0, medium: 50, large: 100 };
 const MYSTERY_CATEGORIES = ['Milk Tea', 'Fruit & Green Tea', 'Slush & Latte', 'Seasonal'];
 const SUGAR_LEVELS = ['0%', '25%', '50%', '75%', '100%'];
 const ICE_LEVELS = ['No ice', 'Less ice', 'Regular ice', 'Extra ice'];
+const TEMPERATURES = ['Cold', 'Hot'];
+
+function isWaterItem(item) {
+    return /\bwater\b/i.test(String(item?.name ?? '').trim());
+}
+
+function isSlushItem(item) {
+    return /\bslush(?:ie|ee|y)?s?\b/i.test(String(item?.name ?? '').trim());
+}
+
+function supportsHotTemperature(item) {
+    return !isSlushItem(item) && !/\bice(?:d)?\b/i.test(String(item?.name ?? '').trim());
+}
 
 app.use('/api/kiosk/assistant', createAssistantRouter({
     pool,
@@ -113,7 +128,7 @@ const staffRoles = {
         allowedRoles: ['kitchen', 'manager'] // managers can open the kitchen, not the reverse
     }
 };
-const staffPaths = Object.keys(staffRoles).map(role => `/${role}`);
+const staffPaths = [...Object.keys(staffRoles).map(role => `/${role}`), '/cashier'];
 const cookieName = 'pos.manager.sid';
 const cookieOptions = {
     path: '/',
@@ -205,6 +220,14 @@ for (const [role, { password: expected, sessionMs, view, allowedRoles }] of Obje
         return res.status(401).send('Sign-in required.');
     });
 }
+
+app.use('/cashier', (req, res, next) => {
+    if (req.session?.managerUntil > Date.now()) return next();
+    if (req.method === 'GET' || req.method === 'HEAD') {
+        return res.redirect(303, '/manager/login');
+    }
+    return res.status(401).send('Staff sign-in required.');
+});
 
 const { registerSalesReport } = require('./sales-report');
 registerSalesReport(app, pool);
@@ -407,8 +430,9 @@ app.get('/api/kiosk/mystery-drink', async (req, res) => {
             [MYSTERY_CATEGORIES]
         );
 
+        const eligibleRows = rows.filter(item => !isWaterItem(item));
         const categories = MYSTERY_CATEGORIES.filter(category =>
-            rows.some(item => item.category === category)
+            eligibleRows.some(item => item.category === category)
         );
 
         if (!categories.length) {
@@ -417,10 +441,13 @@ app.get('/api/kiosk/mystery-drink', async (req, res) => {
 
         const pick = options => options[randomInt(options.length)];
         const category = pick(categories);
-        const drinks = rows.filter(item => item.category === category);
+        const drinks = eligibleRows.filter(item => item.category === category);
         const drink = pick(drinks);
         const sugar = pick(SUGAR_LEVELS);
-        const ice = pick(ICE_LEVELS);
+        const iceOptions = isSlushItem(drink)
+            ? ICE_LEVELS.filter(level => level !== 'Less ice')
+            : ICE_LEVELS;
+        const ice = pick(iceOptions);
         const addonOptions = Object.keys(ADD_ON_PRICES);
         const remaining = [...addonOptions];
         const count = randomInt(1, 5);
@@ -435,15 +462,21 @@ app.get('/api/kiosk/mystery-drink', async (req, res) => {
             category,
             drinks: drinks.map(item => ({
                 id: String(item.menu_item_id),
-                name: item.name
+                name: item.name,
+                supportsHot: supportsHotTemperature(item),
+                isSlush: isSlushItem(item)
             })),
             sugarOptions: SUGAR_LEVELS,
-            iceOptions: ICE_LEVELS,
+            iceOptions,
             addonOptions,
             line: {
                 id,
                 name: `Mystery Drink · ${drink.name}`,
                 baseCents: MYSTERY_PRICE_CENTS,
+                size: 'small',
+                temperature: 'Cold',
+                supportsHot: supportsHotTemperature(drink),
+                isSlush: isSlushItem(drink),
                 sugar,
                 ice,
                 addons,
@@ -477,7 +510,7 @@ async function handleOrder(req, res, customerAccountId = null) {
         });
     }
 
-    // Optional (cashier checkout only): { method: 'card' } or { method: 'cash', tenderedCents }
+    // Paid orders require the same cash/card details from the cashier or kiosk.
     const payment = req.body?.payment;
     const paymentMethod = payment?.method ?? null;
     const tenderedCents = paymentMethod === 'cash' ? payment.tenderedCents : null;
@@ -513,13 +546,21 @@ async function handleOrder(req, res, customerAccountId = null) {
 
         const menuItemId = Number(line?.id);
         const quantity = Number(line?.quantity);
-        const addons = Array.isArray(line?.addons) ? line.addons : [];
+        const addons = line?.addons === undefined
+            ? []
+            : Array.isArray(line.addons) ? line.addons : null;
+        const sugar = line?.sugar ?? '100%';
+        const ice = line?.ice ?? 'Regular ice';
+        const size = line?.size ?? 'small';
+        const temperature = line?.temperature ?? 'Cold';
+        const mysteryIce = line?.mysteryIce ?? ice;
 
         if (
             !Number.isInteger(menuItemId) ||
             !Number.isInteger(quantity) ||
             quantity < 1 ||
             quantity > 99 ||
+            !addons ||
             !addons.every(id => Object.hasOwn(ADD_ON_PRICES, id))
         ) {
             return res.status(400).json({
@@ -533,9 +574,10 @@ async function handleOrder(req, res, customerAccountId = null) {
         );
 
         if (
-            !SUGAR_LEVELS.includes(line.sugar) ||
-            !ICE_LEVELS.includes(line.ice) ||
-            !Array.isArray(line.addons)
+            !SUGAR_LEVELS.includes(sugar) ||
+            !ICE_LEVELS.includes(ice) ||
+            !Object.hasOwn(CUP_SIZE_PRICE_CENTS, size) ||
+            !TEMPERATURES.includes(temperature)
         ) {
             return res.status(400).json({
                 error: 'Order contains invalid customization choices.'
@@ -546,10 +588,12 @@ async function handleOrder(req, res, customerAccountId = null) {
 
         if (mystery && (
             typeof line.mysteryToken !== 'string' ||
+            typeof mysteryIce !== 'string' ||
+            !ICE_LEVELS.includes(mysteryIce) ||
             !/^[a-f0-9]{64}$/.test(line.mysteryToken) ||
             !timingSafeEqual(
                 Buffer.from(line.mysteryToken, 'hex'),
-                Buffer.from(signMysteryDrink(menuItemId, line.sugar, line.ice, addons), 'hex')
+                Buffer.from(signMysteryDrink(menuItemId, sugar, mysteryIce, addons), 'hex')
             )
         )) {
             return res.status(400).json({
@@ -562,8 +606,11 @@ async function handleOrder(req, res, customerAccountId = null) {
             mystery,
             quantity,
             addonCents,
-            sugar: line.sugar,
-            ice: line.ice,
+            sugar,
+            ice,
+            size,
+            temperature,
+            mysteryIce,
             addons: [...new Set(addons)]
         });
     }
@@ -636,6 +683,33 @@ async function handleOrder(req, res, customerAccountId = null) {
             });
         }
 
+        for (const line of parsed) {
+            const item = itemMap.get(line.menuItemId);
+            line.isWater = isWaterItem(item);
+            line.isSlush = isSlushItem(item);
+
+            if (line.isWater) {
+                line.size = 'small';
+                line.temperature = 'Cold';
+                line.sugar = '100%';
+                line.ice = 'No ice';
+                line.addons = [];
+                line.addonCents = 0;
+                continue;
+            }
+
+            if (
+                (line.temperature === 'Hot' &&
+                    (!supportsHotTemperature(item) || line.ice !== 'No ice')) ||
+                (line.isSlush && line.ice === 'Less ice')
+            ) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({
+                    error: 'That temperature or ice choice is not available for this drink.'
+                });
+            }
+        }
+
         // -----------------------------------------
         // 5. Check and deduct inventory
         // -----------------------------------------
@@ -672,15 +746,17 @@ async function handleOrder(req, res, customerAccountId = null) {
         const baseCents = new Map(
             priceRes.rows.map(item => [
                 item.menu_item_id,
-                Math.round(Number(item.current_price) * 100)
+                isWaterItem(item) ? 0 : Math.round(Number(item.current_price) * 100)
             ])
         );
 
         const pricedDetails = parsed.map(line => ({
             ...line,
-            unitCents: line.mystery
-                ? MYSTERY_PRICE_CENTS
-                : baseCents.get(line.menuItemId) + line.addonCents
+            unitCents: line.isWater
+                ? 0
+                : line.mystery
+                ? MYSTERY_PRICE_CENTS + CUP_SIZE_PRICE_CENTS[line.size]
+                : baseCents.get(line.menuItemId) + CUP_SIZE_PRICE_CENTS[line.size] + line.addonCents
         }));
 
         let rewardsAccount = null;
@@ -703,7 +779,9 @@ async function handleOrder(req, res, customerAccountId = null) {
             rewardsAccount = accountRes.rows[0];
         }
 
-        const drinkCount = pricedDetails.reduce((sum, line) => sum + line.quantity, 0);
+        const drinkCount = pricedDetails
+            .filter(line => !line.isWater)
+            .reduce((sum, line) => sum + line.quantity, 0);
         if (rewardsRedeemCount > drinkCount) {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'There are not enough drinks in this order to redeem.' });
@@ -719,6 +797,7 @@ async function handleOrder(req, res, customerAccountId = null) {
         if (rewardsRedeemCount > 0) {
             const redemptionCandidates = [];
             pricedDetails.forEach((line, lineIndex) => {
+                if (line.isWater) return;
                 for (let unit = 0; unit < line.quantity; unit++) {
                     redemptionCandidates.push({ lineIndex, unitCents: line.unitCents });
                 }
@@ -740,6 +819,11 @@ async function handleOrder(req, res, customerAccountId = null) {
             0
         );
         const totalCents = grossTotalCents - rewardsDiscountCents;
+
+        if (totalCents > 0 && paymentMethod === null) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Choose a payment method before placing this order.' });
+        }
 
         if (paymentMethod === 'cash' && tenderedCents < totalCents) {
 
@@ -809,12 +893,14 @@ async function handleOrder(req, res, customerAccountId = null) {
                         unit_price,
                         sugar_level,
                         ice_level,
+                        cup_size,
+                        temperature,
                         addons,
                         is_reward_redemption
                     )
                     SELECT
                         COALESCE(MAX(order_detail_id), 0) + 1,
-                        $1, $2, $3, $4, $5, $6, $7::jsonb, $8
+                        $1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10
                     FROM orderdetail`,
                     [
                         orderId,
@@ -823,6 +909,8 @@ async function handleOrder(req, res, customerAccountId = null) {
                         orderLine.unitCents / 100,
                         line.sugar,
                         line.ice,
+                        line.size,
+                        line.temperature,
                         JSON.stringify(line.addons),
                         orderLine.isReward
                     ]
@@ -991,6 +1079,8 @@ async function renderRecentOrders(req, res) {
                         'name', m.name,
                         'quantity', d.quantity,
                         'unit_price', d.unit_price,
+                        'cup_size', d.cup_size,
+                        'temperature', d.temperature,
                         'is_reward_redemption', d.is_reward_redemption
                     ) ORDER BY d.order_detail_id) AS items
              FROM (SELECT * FROM orders ORDER BY order_id DESC LIMIT 25) o
@@ -1010,7 +1100,9 @@ async function renderRecentOrders(req, res) {
                 placed_at: order.placed_at,
                 items: order.items.map(item => ({
                     name: item.name,
-                    quantity: item.quantity
+                    quantity: item.quantity,
+                    cup_size: item.cup_size,
+                    temperature: item.temperature
                 }))
             }));
 
@@ -1073,7 +1165,7 @@ app.post('/manager/items/add', async (req, res) => {
                 COALESCE(MAX(menu_item_id), 0) + 1,
                 $1, $2, $3, $4
              FROM menuitem`,
-            [name, category, price, isAvailable]
+            [name, category, isWaterItem({ name }) ? 0 : price, isAvailable]
         );
 
         await client.query('COMMIT');
@@ -1102,9 +1194,14 @@ app.post('/manager/items/:id', async (req, res) => {
     }
 
     try {
+        const itemRes = await pool.query(
+            'SELECT name FROM menuitem WHERE menu_item_id = $1',
+            [menuItemId]
+        );
+        const savedPrice = isWaterItem(itemRes.rows[0]) ? 0 : price;
         await pool.query(
             'UPDATE menuitem SET current_price = $1, is_available = $2 WHERE menu_item_id = $3;',
-            [price, isAvailable, menuItemId]
+            [savedPrice, isAvailable, menuItemId]
         );
         res.redirect(`/manager?saved=${menuItemId}#item-${menuItemId}`);
     } catch (err) {
@@ -1128,6 +1225,8 @@ app.get('/kitchen/orders', async (req, res) => {
                         'id', d.order_detail_id,
                         'name', m.name,
                         'quantity', d.quantity,
+                        'cupSize', d.cup_size,
+                        'temperature', d.temperature,
                         'sugar', d.sugar_level,
                         'ice', d.ice_level,
                         'addons', d.addons,
@@ -1154,7 +1253,14 @@ app.get('/kitchen/orders', async (req, res) => {
              LIMIT 10;`
         )
     ]);
-    res.json({ open: open.rows, recent: recent.rows });
+    const kitchenOrders = open.rows.map(order => ({
+        ...order,
+        items: order.items.map(item => ({
+            ...item,
+            isWater: isWaterItem(item)
+        }))
+    }));
+    res.json({ open: kitchenOrders, recent: recent.rows });
 });
 
 // Each kitchen action updates one row by id: 204 when it changed, 404 when it no longer applies

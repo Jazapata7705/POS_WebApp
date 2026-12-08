@@ -185,6 +185,7 @@
                         const itemId = item.menu_item_id || item.id;
                         const stock = Number(item.quantity_in_stock);
                         const threshold = Number(item.low_stock_threshold);
+                        const isWater = /\bwater\b/i.test(String(item.name || '').trim());
                         const soldOut = Number(item.is_available) !== 1 || stock <= 0;
                         const lowStock = !soldOut && stock <= threshold;
                         const sku = String(item.sku ?? itemId);
@@ -218,7 +219,13 @@
                             <% } %>
                         </span>
 
-                        <span class="item-price">$<%= Number(item.current_price).toFixed(2) %></span>
+                        <span class="item-price">
+                            <% if (isWater) { %>
+                                <span data-i18n="Free">Free</span>
+                            <% } else { %>
+                                <span data-i18n="Small">Small</span> $<%= Number(item.current_price).toFixed(2) %>
+                            <% } %>
+                        </span>
                     </button>
                 <% }) %>
 
@@ -489,6 +496,23 @@
             </div>
 
             <div class="option-group">
+                <label for="modalCupSize" data-i18n="Cup size">Cup size</label>
+                <select id="modalCupSize">
+                    <option value="small" selected data-i18n="Small">Small</option>
+                    <option value="medium" data-i18n="Medium (+$0.50)">Medium (+$0.50)</option>
+                    <option value="large" data-i18n="Large (+$1.00)">Large (+$1.00)</option>
+                </select>
+            </div>
+
+            <div class="option-group">
+                <label for="modalTemperature" data-i18n="Temperature">Temperature</label>
+                <select id="modalTemperature">
+                    <option value="Cold" selected data-i18n="Cold">Cold</option>
+                    <option value="Hot" data-i18n="Hot">Hot</option>
+                </select>
+            </div>
+
+            <div class="option-group">
                 <label for="modalSugar" data-i18n="Sugar Level">Sugar Level</label>
 
                 <select id="modalSugar">
@@ -500,7 +524,7 @@
                 </select>
             </div>
 
-            <div class="option-group">
+            <div class="option-group" id="modalIceGroup">
                 <label for="modalIce" data-i18n="Ice Level">Ice Level</label>
 
                 <select id="modalIce">
@@ -554,6 +578,11 @@
                         <input type="checkbox" name="modalAddon" value="cheese-foam" data-price="1.00">
                         <span data-i18n="Cheese Foam">Cheese Foam</span> (+$1.00)
                     </label>
+
+                    <label class="addon-option">
+                        <input type="checkbox" name="modalAddon" value="crema" data-price="0.50">
+                        <span data-i18n="Crema">Crema</span> (+$0.50)
+                    </label>
                 </div>
             </fieldset>
 
@@ -576,6 +605,20 @@
         let activeItemData = null;
         let modalTrigger = null;
         let editingIndex = null;
+        const CUP_SIZE_EXTRA_CENTS = { small: 0, medium: 50, large: 100 };
+        let rememberedColdIce = 'Regular ice';
+
+        function isWaterName(name) {
+            return /\bwater\b/i.test(String(name || '').trim());
+        }
+
+        function isSlushName(name) {
+            return /\bslush(?:ie|ee|y)?s?\b/i.test(String(name || '').trim());
+        }
+
+        function supportsHotName(name) {
+            return !isSlushName(name) && !/\bice(?:d)?\b/i.test(String(name || '').trim());
+        }
 
         const modalOverlay = document.getElementById('customizeModal');
         const modalDialog = modalOverlay.querySelector('.modal-content');
@@ -899,17 +942,56 @@
             index = null,
             trigger = null
         ) {
+            if (isWaterName(name)) {
+                if (index !== null) return;
+
+                const existing = cart.find(item =>
+                    String(item.id) === String(id) && isWaterName(item.name)
+                );
+
+                if (existing) {
+                    existing.quantity += 1;
+                } else {
+                    cart.push({
+                        id,
+                        name,
+                        price: 0,
+                        basePrice: 0,
+                        size: 'small',
+                        temperature: 'Cold',
+                        quantity: 1,
+                        sugar: '100%',
+                        ice: 'No ice',
+                        addons: []
+                    });
+                }
+
+                renderCart();
+                resetSearch();
+                trigger?.focus();
+                return;
+            }
+
             activeItemData = { id, name, basePrice };
             editingIndex = index;
             modalTrigger = trigger || document.activeElement;
 
             const line = index !== null ? cart[index] : null;
 
+            document.getElementById('modalCupSize').value =
+                line ? line.size : 'small';
+            document.getElementById('modalTemperature').value =
+                line ? line.temperature : 'Cold';
+
             document.getElementById('modalSugar').value =
                 line ? line.sugar : '100%';
 
             document.getElementById('modalIce').value =
                 line ? line.ice : 'Regular ice';
+            rememberedColdIce = line?.temperature === 'Hot'
+                ? 'Regular ice'
+                : line?.ice || 'Regular ice';
+            updateIceForTemperature();
 
             document.querySelectorAll(
                 'input[name="modalAddon"]'
@@ -933,6 +1015,37 @@
 
             document.getElementById('modalSugar').focus();
         }
+
+        function updateIceForTemperature() {
+            const temperature = document.getElementById('modalTemperature');
+            const hotOption = [...temperature.options].find(option => option.value === 'Hot');
+            const ice = document.getElementById('modalIce');
+            const lessIceOption = [...ice.options].find(option => option.value === 'Less ice');
+            const supportsHot = !activeItemData || supportsHotName(activeItemData.name);
+            const isSlush = Boolean(activeItemData && isSlushName(activeItemData.name));
+
+            hotOption.hidden = !supportsHot;
+            hotOption.disabled = !supportsHot;
+            lessIceOption.hidden = isSlush;
+            lessIceOption.disabled = isSlush;
+
+            if (!supportsHot) temperature.value = 'Cold';
+            if (isSlush && ice.value === 'Less ice') ice.value = 'Regular ice';
+
+            const hot = temperature.value === 'Hot';
+            document.getElementById('modalIceGroup').hidden = hot;
+            if (hot) {
+                if (ice.value !== 'No ice') rememberedColdIce = ice.value;
+                ice.value = 'No ice';
+            } else if (ice.value === 'No ice' && rememberedColdIce !== 'No ice') {
+                ice.value = rememberedColdIce;
+            }
+        }
+
+        document.getElementById('modalTemperature').addEventListener(
+            'change',
+            updateIceForTemperature
+        );
 
         function closeCustomizeModal() {
             modalOverlay.hidden = true;
@@ -1017,6 +1130,8 @@
             if (!activeItemData) return;
 
             const sugar = document.getElementById('modalSugar').value;
+            const size = document.getElementById('modalCupSize').value;
+            const temperature = document.getElementById('modalTemperature').value;
             const ice = document.getElementById('modalIce').value;
 
             const selectedAddons = [];
@@ -1040,8 +1155,10 @@
             const newLine = {
                 id: activeItemData.id,
                 name: activeItemData.name,
-                price: activeItemData.basePrice + addonTotal,
+                price: activeItemData.basePrice + CUP_SIZE_EXTRA_CENTS[size] / 100 + addonTotal,
                 basePrice: activeItemData.basePrice,
+                size,
+                temperature,
                 quantity: editingIndex !== null
                     ? cart[editingIndex].quantity
                     : 1,
@@ -1058,6 +1175,8 @@
 
             const existing = cart.find(item =>
                 item.id === newLine.id &&
+                item.size === size &&
+                item.temperature === temperature &&
                 item.sugar === sugar &&
                 item.ice === ice &&
                 JSON.stringify(item.addons) ===
@@ -1156,14 +1275,21 @@
 
             cart.forEach(item => {
                 originalTexts.push(item.name);
-                originalTexts.push(item.sugar);
-                originalTexts.push(item.ice);
+                if (isWaterName(item.name)) {
+                    originalTexts.push('Free');
+                } else {
+                    const size = item.size || 'small';
+                    originalTexts.push(`${size[0].toUpperCase()}${size.slice(1)}`);
+                    originalTexts.push(item.temperature || 'Cold');
+                    originalTexts.push(item.sugar);
+                    if ((item.temperature || 'Cold') === 'Cold') {
+                        originalTexts.push(item.ice);
+                    }
 
-                (item.addons || []).forEach(addon => {
-                    originalTexts.push(
-                        addon.replaceAll('-', ' ')
-                    );
-                });
+                    (item.addons || []).forEach(addon => {
+                        originalTexts.push(addon.replaceAll('-', ' '));
+                    });
+                }
             });
 
             originalTexts.push(
@@ -1203,15 +1329,51 @@
                         ? item.name
                         : translatedTexts[translationIndex++];
 
+                if (isWaterName(item.name)) {
+                    const freeText = language === 'en'
+                        ? 'Free'
+                        : translatedTexts[translationIndex++];
+                    const safeName = escapeHTML(translatedName);
+
+                    html += `
+                        <div class="cart-row" role="listitem">
+                            <div class="cart-row-info">
+                                <strong>${safeName}</strong>
+                                <div class="cart-row-details">${escapeHTML(freeText)}</div>
+                            </div>
+                            <div class="qty-controls">
+                                <button type="button" class="qty-btn"
+                                        aria-label="${escapeHTML(removeText)} ${safeName}"
+                                        onclick="updateQty(${index}, -1)">−</button>
+                                <span><span class="visually-hidden">${escapeHTML(quantityText)} </span>${item.quantity}</span>
+                                <button type="button" class="qty-btn"
+                                        aria-label="${escapeHTML(addText)} ${safeName}"
+                                        onclick="updateQty(${index}, 1)">+</button>
+                            </div>
+                        </div>`;
+                    continue;
+                }
+
+                const translatedSize =
+                    language === 'en'
+                        ? `${(item.size || 'small')[0].toUpperCase()}${(item.size || 'small').slice(1)}`
+                        : translatedTexts[translationIndex++];
+
+                const translatedTemperature =
+                    language === 'en'
+                        ? item.temperature || 'Cold'
+                        : translatedTexts[translationIndex++];
+
                 const translatedSugar =
                     language === 'en'
                         ? item.sugar
                         : translatedTexts[translationIndex++];
 
-                const translatedIce =
-                    language === 'en'
+                const translatedIce = (item.temperature || 'Cold') === 'Cold'
+                    ? language === 'en'
                         ? item.ice
-                        : translatedTexts[translationIndex++];
+                        : translatedTexts[translationIndex++]
+                    : null;
 
                 const translatedAddons = [];
 
@@ -1226,7 +1388,9 @@
                 }
 
                 let detailsText =
-                    `${translatedSugar}, ${translatedIce}`;
+                    `${translatedSize}, ${translatedTemperature}, ${translatedSugar}`;
+
+                if (translatedIce) detailsText += `, ${translatedIce}`;
 
                 if (translatedAddons.length > 0) {
                     detailsText +=
@@ -1462,7 +1626,7 @@
             if (!rewardsCheckout || !selectedRewardsAccount) return 0;
 
             const drinksInCart = cart.reduce(
-                (sum, item) => sum + item.quantity,
+                (sum, item) => sum + (isWaterName(item.name) ? 0 : item.quantity),
                 0
             );
 
@@ -1475,7 +1639,7 @@
         function rewardsDiscountForCart(count) {
             if (count <= 0) return 0;
 
-            const prices = cart.flatMap(item =>
+            const prices = cart.filter(item => !isWaterName(item.name)).flatMap(item =>
                 Array(item.quantity).fill(
                     Math.round(item.price * 100)
                 )

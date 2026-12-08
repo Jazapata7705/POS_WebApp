@@ -107,7 +107,7 @@
                             <button type="button" id="open-mystery-drink" class="item-card mystery-card">
                                 <strong data-i18n="Mystery Drink">Mystery Drink</strong>
                                 <span data-i18n="Spin to choose your drink and toppings">Spin to choose your drink and toppings</span>
-                                <span class="item-price">$<%= (mysteryPriceCents / 100).toFixed(2) %></span>
+                                <span class="item-price"><span data-i18n="Small">Small</span> $<%= (mysteryPriceCents / 100).toFixed(2) %></span>
                             </button>
                         <% } %>
 
@@ -115,19 +115,20 @@
                             <% categoryItems.forEach(function(item) {
                                 const itemId = item.menu_item_id || item.id;
                                 const baseCents = Math.round((Number(item.current_price) || 0) * 100);
+                                const isWater = /\bwater\b/i.test(String(item.name || '').trim());
                                 const soldOut = Number(item.is_available) !== 1;
                             %>
                                 <article
                                     class="item-card<%= soldOut ? ' sold-out' : '' %>"
                                     data-item-id="<%= itemId %>"
                                     data-item-name="<%= item.name %>"
-                                    data-base-cents="<%= baseCents %>"
+                                    data-base-cents="<%= isWater ? 0 : baseCents %>"
                                     data-item-art="drink-<%= itemId %>">
 
                                     <button
                                         class="item-select"
                                         type="button"
-                                        aria-label="<%= soldOut ? item.name + ' is sold out' : 'Customize ' + item.name %>"
+                                        aria-label="<%= soldOut ? item.name + ' is sold out' : (isWater ? 'Add ' : 'Customize ') + item.name %>"
                                         <%= soldOut ? ' disabled' : '' %>>
                                         <svg
                                             class="item-art"
@@ -145,12 +146,18 @@
                                     </button>
 
                                     <div class="item-footer">
-                                        <span class="item-price">$<%= (baseCents / 100).toFixed(2) %></span>
+                                        <span class="item-price">
+                                            <% if (isWater) { %>
+                                                <span data-i18n="Free">Free</span>
+                                            <% } else { %>
+                                                <span data-i18n="Small">Small</span> $<%= (baseCents / 100).toFixed(2) %>
+                                            <% } %>
+                                        </span>
 
                                         <% if (soldOut) { %>
                                             <span class="sold-out-label" data-i18n="Sold out">Sold out</span>
                                         <% } else { %>
-                                            <span class="add-btn customize-label" aria-hidden="true" data-i18n="Customize">Customize</span>
+                                            <span class="add-btn customize-label" aria-hidden="true" data-i18n="<%= isWater ? 'Add' : 'Customize' %>"><%= isWater ? 'Add' : 'Customize' %></span>
                                         <% } %>
                                     </div>
                                 </article>
@@ -215,6 +222,24 @@
 
         <ul id="mystery-results" aria-label="Spin results" data-i18n-aria-label="Spin results"></ul>
 
+        <div id="mystery-finish-options" class="customization-groups mystery-finish-options" hidden>
+            <div class="customization-group">
+                <label for="mystery-cup-size" data-i18n="Cup size">Cup size</label>
+                <select id="mystery-cup-size">
+                    <option value="small" selected data-i18n="Small">Small</option>
+                    <option value="medium" data-i18n="Medium (+$0.50)">Medium (+$0.50)</option>
+                    <option value="large" data-i18n="Large (+$1.00)">Large (+$1.00)</option>
+                </select>
+            </div>
+            <div class="customization-group">
+                <label for="mystery-temperature" data-i18n="Temperature">Temperature</label>
+                <select id="mystery-temperature">
+                    <option value="Cold" selected data-i18n="Cold">Cold</option>
+                    <option value="Hot" data-i18n="Hot">Hot</option>
+                </select>
+            </div>
+        </div>
+
         <button type="button" id="mystery-spin" class="checkout-btn" data-i18n="Spin">Spin</button>
     </dialog>
 
@@ -247,12 +272,29 @@
                 </svg>
 
                 <div class="dialog-price-copy">
-                    <span data-i18n="Base price">Base price</span>
+                    <span data-i18n="Small price">Small price</span>
                     <strong id="dialog-base-price">$0.00</strong>
                 </div>
             </div>
 
             <div class="customization-groups">
+                <div class="customization-group">
+                    <label for="cup-size" data-i18n="Cup size">Cup size</label>
+                    <select id="cup-size" name="size">
+                        <option value="small" selected data-i18n="Small">Small</option>
+                        <option value="medium" data-i18n="Medium (+$0.50)">Medium (+$0.50)</option>
+                        <option value="large" data-i18n="Large (+$1.00)">Large (+$1.00)</option>
+                    </select>
+                </div>
+
+                <div class="customization-group">
+                    <label for="drink-temperature" data-i18n="Temperature">Temperature</label>
+                    <select id="drink-temperature" name="temperature">
+                        <option value="Cold" selected data-i18n="Cold">Cold</option>
+                        <option value="Hot" data-i18n="Hot">Hot</option>
+                    </select>
+                </div>
+
                 <div class="customization-group">
                     <label for="sugar-level">
                         <span data-i18n="Sugar level">Sugar level</span>
@@ -268,7 +310,7 @@
                     </select>
                 </div>
 
-                <div class="customization-group">
+                <div class="customization-group" id="ice-level-group">
                     <label for="ice-level">
                         <span data-i18n="Ice level">Ice level</span>
                         <span data-i18n="Free">Free</span>
@@ -328,6 +370,11 @@
                         <label class="addon-option">
                             <span><input type="checkbox" name="addons" value="cheese-foam"> <span data-i18n="Cheese foam">Cheese foam</span></span>
                             <strong>+$1.00</strong>
+                        </label>
+
+                        <label class="addon-option">
+                            <span><input type="checkbox" name="addons" value="crema"> <span data-i18n="Crema">Crema</span></span>
+                            <strong>+$0.50</strong>
                         </label>
                     </div>
                 </fieldset>

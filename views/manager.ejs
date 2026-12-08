@@ -82,6 +82,7 @@
             aria-label="Main"
             data-i18n-aria-label="Main"
         >
+            <a class="nav-link" href="/cashier" data-i18n="Cashier">Cashier</a>
             <a class="nav-link" href="/manager/orders" data-i18n="Orders">
                 Orders
             </a>
@@ -204,7 +205,7 @@
                 </label>
 
                 <label class="manager-price">
-                    <span data-i18n="Price $">Price $</span>
+                    <span data-i18n="Small price $">Small price $</span>
 
                     <input
                         name="price"
@@ -270,6 +271,7 @@
                     ).forEach(function(item) {
 
                         const id = item.menu_item_id;
+                        const isWater = /\bwater\b/i.test(String(item.name || '').trim());
 
                     %>
 
@@ -290,8 +292,8 @@
 
                                 <label class="manager-price">
 
-                                    <span data-i18n="Price $">
-                                        Price $
+                                    <span data-i18n="Small price $">
+                                        Small price $
                                     </span>
 
                                     <input
@@ -301,9 +303,10 @@
                                         max="100"
                                         step="0.01"
                                         required
-                                        value="<%= Number(item.current_price).toFixed(2) %>"
-                                        aria-label="Price for <%= item.name %>"
-                                        data-i18n-aria-label="Price for <%= item.name %>"
+                                        value="<%= (isWater ? 0 : Number(item.current_price)).toFixed(2) %>"
+                                        <%= isWater ? 'readonly' : '' %>
+                                        aria-label="Small price for <%= item.name %>"
+                                        data-i18n-aria-label="Small price for <%= item.name %>"
                                     >
 
                                 </label>

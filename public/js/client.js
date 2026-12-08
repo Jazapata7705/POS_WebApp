@@ -10,10 +10,24 @@ const ADD_ONS = [
     { id: 'lychee-jelly', label: 'Lychee jelly', priceCents: 50 },
     { id: 'coconut-jelly', label: 'Coconut jelly', priceCents: 50 },
     { id: 'crystal-boba', label: 'Crystal boba', priceCents: 50 },
-    { id: 'cheese-foam', label: 'Cheese foam', priceCents: 100 }
+    { id: 'cheese-foam', label: 'Cheese foam', priceCents: 100 },
+    { id: 'crema', label: 'Crema', priceCents: 50 }
 ];
 
 const ADD_ONS_BY_ID = new Map(ADD_ONS.map(addon => [addon.id, addon]));
+const CUP_SIZE_EXTRA_CENTS = { small: 0, medium: 50, large: 100 };
+
+function isWaterName(name) {
+    return /\bwater\b/i.test(String(name ?? '').trim());
+}
+
+function isSlushName(name) {
+    return /\bslush(?:ie|ee|y)?s?\b/i.test(String(name ?? '').trim());
+}
+
+function supportsHotName(name) {
+    return !isSlushName(name) && !/\bice(?:d)?\b/i.test(String(name ?? '').trim());
+}
 
 let cartStorageUnavailable = false;
 
@@ -475,12 +489,32 @@ function normalizeCart(stored) {
         typeof line.sugar === 'string' &&
         typeof line.ice === 'string' &&
         Array.isArray(line.addons)
-    ).map(line => ({
-        ...line,
-        addons: [...new Set(
-            line.addons.filter(id => ADD_ONS_BY_ID.has(id))
-        )]
-    }));
+    ).map(line => {
+        const water = isWaterName(line.name);
+        const slush = isSlushName(line.name);
+        const supportsHot = supportsHotName(line.name);
+        const temperature = !water && supportsHot && line.temperature === 'Hot'
+            ? 'Hot'
+            : 'Cold';
+        return {
+            ...line,
+            baseCents: water ? 0 : line.baseCents,
+            isWater: water,
+            isSlush: slush,
+            supportsHot,
+            size: water
+                ? 'small'
+                : Object.hasOwn(CUP_SIZE_EXTRA_CENTS, line.size) ? line.size : 'small',
+            temperature,
+            sugar: water ? '100%' : line.sugar,
+            ice: water || temperature === 'Hot'
+                ? 'No ice'
+                : slush && line.ice === 'Less ice' ? 'Regular ice' : line.ice,
+            addons: water ? [] : [...new Set(
+                line.addons.filter(id => ADD_ONS_BY_ID.has(id))
+            )]
+        };
+    });
 }
 
 function readConfirmedOrder() {
@@ -570,7 +604,9 @@ function addonsTotalCents(addonIds) {
 }
 
 function configuredPriceCents(line) {
+    if (line.isWater || isWaterName(line.name)) return 0;
     return line.baseCents +
+        (CUP_SIZE_EXTRA_CENTS[line.size] || 0) +
         (line.mysteryToken ? 0 : addonsTotalCents(line.addons));
 }
 
@@ -578,6 +614,8 @@ function configurationKey(line) {
     return JSON.stringify([
         line.id,
         Boolean(line.mysteryToken),
+        line.size,
+        line.temperature,
         line.sugar,
         line.ice,
         [...line.addons].sort()
@@ -683,13 +721,49 @@ function setupMenu(cart) {
     const submitButton = form.querySelector('button[type="submit"]');
     const addLabel = submitButton?.dataset.i18n ||
         submitButton?.textContent;
+    const cupSizeSelect = document.getElementById('cup-size');
+    const temperatureSelect = document.getElementById('drink-temperature');
+    const iceSelect = document.getElementById('ice-level');
+    const iceGroup = document.getElementById('ice-level-group');
+    let rememberedColdIce = 'Regular ice';
+
+    function syncIceForTemperature() {
+        const hotOption = [...temperatureSelect.options].find(option => option.value === 'Hot');
+        const lessIceOption = [...iceSelect.options].find(option => option.value === 'Less ice');
+        const supportsHot = selectedDrink?.supportsHot !== false;
+        const isSlush = Boolean(selectedDrink?.isSlush);
+
+        hotOption.hidden = !supportsHot;
+        hotOption.disabled = !supportsHot;
+        lessIceOption.hidden = isSlush;
+        lessIceOption.disabled = isSlush;
+
+        if (!supportsHot) temperatureSelect.value = 'Cold';
+        if (isSlush && iceSelect.value === 'Less ice') iceSelect.value = 'Regular ice';
+
+        const hot = temperatureSelect.value === 'Hot';
+        if (hot) {
+            if (iceSelect.value !== 'No ice') rememberedColdIce = iceSelect.value;
+            iceSelect.value = 'No ice';
+            iceGroup.hidden = true;
+        } else {
+            iceGroup.hidden = false;
+            if (iceSelect.value === 'No ice' && rememberedColdIce !== 'No ice') {
+                iceSelect.value = rememberedColdIce;
+            }
+        }
+    }
 
     function drinkFromCard(card) {
+        const isWater = isWaterName(card.dataset.itemName);
         return {
             id: card.dataset.itemId,
             name: card.dataset.itemName,
-            baseCents: Number(card.dataset.baseCents) || 0,
-            artId: card.dataset.itemArt
+            baseCents: isWater ? 0 : Number(card.dataset.baseCents) || 0,
+            artId: card.dataset.itemArt,
+            isWater,
+            isSlush: isSlushName(card.dataset.itemName),
+            supportsHot: supportsHotName(card.dataset.itemName)
         };
     }
 
@@ -719,13 +793,22 @@ function setupMenu(cart) {
             formatMoney(drink.baseCents);
 
         if (line) {
+            cupSizeSelect.value = line.size;
+            temperatureSelect.value = line.temperature;
             document.getElementById('sugar-level').value = line.sugar;
-            document.getElementById('ice-level').value = line.ice;
+            iceSelect.value = line.ice;
+            rememberedColdIce = line.temperature === 'Hot' ? 'Regular ice' : line.ice;
 
             form.querySelectorAll('input[name="addons"]').forEach(input => {
                 input.checked = line.addons.includes(input.value);
             });
+        } else {
+            cupSizeSelect.value = 'small';
+            temperatureSelect.value = 'Cold';
+            rememberedColdIce = 'Regular ice';
         }
+
+        syncIceForTemperature();
 
         if (submitButton) {
             setRuntimeText(
@@ -741,7 +824,7 @@ function setupMenu(cart) {
     function editLine(index) {
         const line = cart[index];
 
-        if (!line || line.mysteryToken) return;
+        if (!line || line.mysteryToken || line.isWater || isWaterName(line.name)) return;
 
         const card = document.querySelector(
             `.item-card[data-item-id="${CSS.escape(line.id)}"]`
@@ -756,7 +839,24 @@ function setupMenu(cart) {
         card.addEventListener('click', () => {
             if (card.classList.contains('sold-out')) return;
 
-            openCustomization(drinkFromCard(card));
+            const drink = drinkFromCard(card);
+
+            if (drink.isWater) {
+                storeLine({
+                    id: drink.id,
+                    name: drink.name,
+                    baseCents: 0,
+                    isWater: true,
+                    size: 'small',
+                    temperature: 'Cold',
+                    sugar: '100%',
+                    ice: 'No ice',
+                    addons: [],
+                    quantity: 1
+                }, null);
+            } else {
+                openCustomization(drink);
+            }
         });
     });
 
@@ -772,7 +872,13 @@ function setupMenu(cart) {
         editingIndex = null;
     });
 
-    form.addEventListener('change', updateDialogPrice);
+    form.addEventListener('change', event => {
+        if (event.target === temperatureSelect) syncIceForTemperature();
+        if (event.target === iceSelect && temperatureSelect.value === 'Cold') {
+            rememberedColdIce = iceSelect.value;
+        }
+        updateDialogPrice();
+    });
 
     form.addEventListener('submit', event => {
         event.preventDefault();
@@ -785,6 +891,8 @@ function setupMenu(cart) {
             id: selectedDrink.id,
             name: selectedDrink.name,
             baseCents: selectedDrink.baseCents,
+            size: cupSizeSelect.value,
+            temperature: temperatureSelect.value,
             sugar: document.getElementById('sugar-level').value,
             ice: document.getElementById('ice-level').value,
             addons: Array.from(
@@ -912,7 +1020,9 @@ function setupMenu(cart) {
 
         document.getElementById('dialog-total-price').textContent =
             formatMoney(
-                selectedDrink.baseCents + addonsTotalCents(checkedAddons)
+                selectedDrink.baseCents +
+                (CUP_SIZE_EXTRA_CENTS[cupSizeSelect.value] || 0) +
+                addonsTotalCents(checkedAddons)
             );
     }
 
@@ -1006,9 +1116,11 @@ function renderMenuCart(list, total, cart, changeQuantity, editLine) {
         const customizations = document.createElement('span');
         customizations.className = 'cart-item-customizations';
 
-        const customizationParts = [
+        const customizationParts = line.isWater ? [] : [
+            `Cup size: ${line.size[0].toUpperCase()}${line.size.slice(1)}`,
+            `Temperature: ${line.temperature}`,
             `Sugar: ${line.sugar}`,
-            `Ice: ${line.ice}`,
+            ...(line.temperature === 'Hot' ? [] : [`Ice: ${line.ice}`]),
             ...line.addons
                 .map(id => ADD_ONS_BY_ID.get(id)?.label)
                 .filter(Boolean)
@@ -1031,7 +1143,8 @@ function renderMenuCart(list, total, cart, changeQuantity, editLine) {
         details.append(customizations);
 
         const price = document.createElement('span');
-        price.textContent = formatMoney(lineTotal);
+        if (line.isWater) setRuntimeText(price, 'Free');
+        else price.textContent = formatMoney(lineTotal);
 
         const controls = document.createElement('div');
         controls.className = 'quantity-controls';
@@ -1040,9 +1153,12 @@ function renderMenuCart(list, total, cart, changeQuantity, editLine) {
             .map(id => ADD_ONS_BY_ID.get(id)?.label)
             .filter(Boolean);
 
-        const description =
-            `${line.name}, ${line.sugar}, ${line.ice}, ` +
-            `${addonNames.join(', ') || 'no add-ons'}`;
+        const description = line.isWater
+            ? `${line.name}, free`
+            : `${line.name}, ${line.size[0].toUpperCase()}${line.size.slice(1)}, ` +
+                `${line.temperature}, ${line.sugar}, ` +
+                `${line.temperature === 'Hot' ? '' : `${line.ice}, `}` +
+                `${addonNames.join(', ') || 'no add-ons'}`;
 
         const buttonDefinitions = [
             ['-', 'Decrease quantity of', () => changeQuantity(index, -1, 0)],
@@ -1058,7 +1174,8 @@ function renderMenuCart(list, total, cart, changeQuantity, editLine) {
 
             setRuntimeText(button, label);
 
-            button.hidden = label === 'Edit' && Boolean(line.mysteryToken);
+            button.hidden = label === 'Edit' &&
+                (Boolean(line.mysteryToken) || Boolean(line.isWater));
 
             setRuntimeAttribute(
                 button,
@@ -1148,7 +1265,7 @@ function renderCheckout(cart, confirmedOrder = null) {
 
         itemHeading.append(name, quantity);
 
-        if (!confirmed && !line.mysteryToken) {
+        if (!confirmed && !line.mysteryToken && !line.isWater) {
             const edit = document.createElement('a');
 
             edit.className = 'checkout-edit';
@@ -1165,49 +1282,41 @@ function renderCheckout(cart, confirmedOrder = null) {
             itemHeading.append(edit);
         }
 
-        const choices = document.createElement('ul');
-        choices.className = 'checkout-customizations';
+        details.append(itemHeading);
 
-        appendChoice(choices, `Sugar: ${line.sugar} · Free`);
-        appendChoice(choices, `Ice: ${line.ice} · Free`);
+        if (!line.isWater) {
+            const choices = document.createElement('ul');
+            choices.className = 'checkout-customizations';
 
-        line.addons.forEach(id => {
-            const addon = ADD_ONS_BY_ID.get(id);
+            const displaySize = `${line.size[0].toUpperCase()}${line.size.slice(1)}`;
+            appendChoice(choices, `Cup size: ${displaySize}`);
+            appendChoice(choices, `Temperature: ${line.temperature}`);
+            appendChoice(choices, `Sugar: ${line.sugar} · Free`);
+            if (line.temperature === 'Cold') {
+                appendChoice(choices, `Ice: ${line.ice} · Free`);
+            }
 
-            if (!addon) return;
+            line.addons.forEach(id => {
+                const addon = ADD_ONS_BY_ID.get(id);
+                if (!addon) return;
+                const price = line.mysteryToken
+                    ? 'Included'
+                    : `+${formatMoney(addon.priceCents)}`;
+                appendChoice(choices, `${addon.label} · ${price}`);
+            });
 
-            const price = line.mysteryToken
-                ? 'Included'
-                : `+${formatMoney(addon.priceCents)}`;
-
-            appendChoice(
-                choices,
-                `${addon.label} · ${price}`
+            const breakdown = document.createElement('div');
+            breakdown.className = 'price-breakdown';
+            appendBreakdown(breakdown, 'Small price', formatMoney(line.baseCents));
+            appendBreakdown(
+                breakdown,
+                `Cup size (${displaySize})`,
+                formatMoney(CUP_SIZE_EXTRA_CENTS[line.size] || 0)
             );
-        });
-
-        const breakdown = document.createElement('div');
-        breakdown.className = 'price-breakdown';
-
-        appendBreakdown(
-            breakdown,
-            'Base price',
-            formatMoney(line.baseCents)
-        );
-
-        appendBreakdown(
-            breakdown,
-            'Add-ons per drink',
-            formatMoney(addonTotal)
-        );
-
-        appendBreakdown(
-            breakdown,
-            'Price per drink',
-            formatMoney(perDrinkTotal)
-        );
-
-        details.append(itemHeading, choices, breakdown);
+            appendBreakdown(breakdown, 'Add-ons per drink', formatMoney(addonTotal));
+            appendBreakdown(breakdown, 'Price per drink', formatMoney(perDrinkTotal));
+            details.append(choices, breakdown);
+        }
 
         const linePrice = document.createElement('div');
         linePrice.className = 'checkout-line-total';
@@ -1217,7 +1326,8 @@ function renderCheckout(cart, confirmedOrder = null) {
         setRuntimeText(linePriceLabel, 'Line total');
 
         const linePriceAmount = document.createElement('strong');
-        linePriceAmount.textContent = formatMoney(lineTotal);
+        if (line.isWater) setRuntimeText(linePriceAmount, 'Free');
+        else linePriceAmount.textContent = formatMoney(lineTotal);
 
         linePrice.append(linePriceLabel, linePriceAmount);
 
@@ -1226,84 +1336,194 @@ function renderCheckout(cart, confirmedOrder = null) {
     });
 
     totalPrice.textContent = formatMoney(orderTotalCents);
-    if (!confirmed && cart.length > 0) setupCheckoutRewards();
+    if (!confirmed && orderTotalCents > 0) setupCheckoutRewards();
+    if (!confirmed && confirmButton) {
+        setRuntimeText(
+            confirmButton,
+            orderTotalCents === 0 ? 'Place free order' : 'Continue to payment'
+        );
+    }
 
-    /* Confirm order */
+    const paymentDialog = document.getElementById('checkout-payment-dialog');
+    const paymentForm = document.getElementById('checkout-payment-form');
+    const paymentError = document.getElementById('checkout-payment-error');
+    const paymentSubmit = document.getElementById('checkout-payment-submit');
+    const cashInput = document.getElementById('checkout-cash-tendered');
+    let paymentMethod = 'cash';
+    let isSubmitting = false;
 
-    confirmButton?.addEventListener('click', async () => {
-        if (cart.length === 0 || confirmButton.disabled) return;
+    const quickCashAmounts = cents => [...new Set([
+        cents,
+        Math.ceil(cents / 100) * 100,
+        ...[500, 1000, 2000, 5000, 10000].filter(amount => amount > cents)
+    ])].slice(0, 5);
 
+    function tenderedCents() {
+        const amount = Number.parseFloat(cashInput.value);
+        return Number.isFinite(amount) && amount >= 0
+            ? Math.round(amount * 100)
+            : null;
+    }
+
+    function updatePaymentForm() {
+        const cash = paymentMethod === 'cash';
+        document.querySelectorAll('#checkout-payment-methods button').forEach(button => {
+            button.setAttribute('aria-pressed', String(button.dataset.method === paymentMethod));
+        });
+
+        document.getElementById('checkout-cash-panel').hidden = !cash;
+        document.getElementById('checkout-card-panel').hidden = cash;
+
+        const tendered = tenderedCents();
+        document.getElementById('checkout-change-due').textContent = tendered === null
+            ? '—'
+            : tendered >= orderTotalCents
+                ? formatMoney(tendered - orderTotalCents)
+                : `${formatMoney(orderTotalCents - tendered)} short`;
+
+        setRuntimeText(
+            paymentSubmit,
+            cash ? 'Complete cash payment' : 'Record card payment'
+        );
+        paymentSubmit.disabled = isSubmitting || (
+            cash && (tendered === null || tendered < orderTotalCents)
+        );
+    }
+
+    async function submitOrder(payment) {
+        if (cart.length === 0 || isSubmitting) return;
+        isSubmitting = true;
         confirmButton.disabled = true;
-        setRuntimeText(confirmButton, 'Placing order…');
+        paymentSubmit.disabled = true;
+        paymentError.textContent = '';
 
-        let orderId;
+        if (paymentDialog.open) {
+            setRuntimeText(paymentSubmit, 'Processing…');
+        } else {
+            setRuntimeText(confirmButton, 'Placing order…');
+        }
 
+        const orderRequest = {
+            items: cart,
+            rewards: payment && checkoutRewardsEmail
+                ? { email: checkoutRewardsEmail, redeemCount: 0 }
+                : null
+        };
+        if (payment) orderRequest.payment = payment;
+
+        let result;
+        let errorMessage;
         try {
             const response = await fetch('/api/orders', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ items: cart })
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(orderRequest)
             });
-
-            const result = await response.json().catch(() => ({}));
-
+            result = await response.json().catch(() => ({}));
             if (!response.ok) {
-                throw new Error(
-                    result.error ||
-                    'Could not place your order. Please try again.'
-                );
+                errorMessage = result.error || 'Could not place your order. Please try again.';
             }
+        } catch (error) {
+            errorMessage = error instanceof TypeError
+                ? 'Could not reach the server. Check your connection and try again.'
+                : 'Could not place your order. Please try again.';
+        }
 
-            orderId = result.orderId;
-        } catch (err) {
+        if (errorMessage) {
+            isSubmitting = false;
             confirmButton.disabled = false;
-            setRuntimeText(confirmButton, 'Confirm order');
-
-            if (storageError) {
-                const errorMessage = err instanceof TypeError
-                    ? 'Could not reach the server. Check your connection and try again.'
-                    : err.message;
-
+            if (paymentDialog.open) {
+                paymentError.textContent = errorMessage;
+                updatePaymentForm();
+            } else if (storageError) {
                 setRuntimeText(storageError, errorMessage);
                 storageError.hidden = false;
+                setRuntimeText(
+                    confirmButton,
+                    orderTotalCents === 0 ? 'Place free order' : 'Continue to payment'
+                );
             }
-
             return;
         }
 
-        saveConfirmedOrder(cart, orderId);
+        saveConfirmedOrder(cart, result.orderId);
+        checkoutRewardsEmail = null;
+        if (storageError) storageError.hidden = true;
+        if (orderNumber) orderNumber.textContent = `#${result.orderId}`;
+        if (confirmation) confirmation.hidden = false;
+        if (eyebrow) setRuntimeText(eyebrow, 'Receipt');
+        if (heading) setRuntimeText(heading, 'Your receipt');
 
-        if (storageError) {
-            storageError.hidden = true;
-        }
+        const confirmationMessage = document.getElementById('order-confirmation-message');
+        const message = payment?.method === 'cash'
+            ? `Payment accepted. Change due: ${formatMoney(result.changeCents || 0)}.`
+            : payment?.method === 'card'
+                ? 'Card payment recorded. Your card was not charged in this demo.'
+                : 'No payment was due for this free order.';
+        setRuntimeText(confirmationMessage, message);
 
-        if (orderNumber) {
-            orderNumber.textContent = `#${orderId}`;
-        }
-
-        if (confirmation) {
-            confirmation.hidden = false;
-        }
-
-        if (eyebrow) {
-            setRuntimeText(eyebrow, 'Receipt');
-        }
-
-        if (heading) {
-            setRuntimeText(heading, 'Your receipt');
-        }
-
+        if (paymentDialog.open) paymentDialog.close();
         confirmButton.hidden = true;
+        if (startNewOrder) startNewOrder.hidden = false;
+        updateCartBadge([]);
+        heading?.focus();
+    }
 
-        if (startNewOrder) {
-            startNewOrder.hidden = false;
+    confirmButton?.addEventListener('click', () => {
+        if (cart.length === 0 || confirmButton.disabled) return;
+        if (orderTotalCents === 0) {
+            submitOrder(null);
+            return;
         }
 
-        updateCartBadge([]);
+        document.getElementById('checkout-payment-due').textContent =
+            formatMoney(orderTotalCents);
+        paymentMethod = 'cash';
+        cashInput.value = '';
+        paymentError.textContent = '';
+        const quickCash = document.getElementById('checkout-quick-cash');
+        quickCash.replaceChildren(...quickCashAmounts(orderTotalCents).map(cents => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.dataset.cents = String(cents);
+            button.textContent = cents === orderTotalCents ? 'Exact' : formatMoney(cents);
+            return button;
+        }));
+        updatePaymentForm();
+        paymentDialog.showModal();
+        window.POS_TRANSLATION?.translatePage?.(paymentDialog);
+        cashInput.focus();
+    });
 
-        heading?.focus();
+    document.getElementById('checkout-payment-methods').addEventListener('click', event => {
+        const button = event.target.closest('button[data-method]');
+        if (!button || isSubmitting) return;
+        paymentMethod = button.dataset.method;
+        updatePaymentForm();
+        if (paymentMethod === 'cash') cashInput.focus();
+    });
+
+    document.getElementById('checkout-quick-cash').addEventListener('click', event => {
+        const button = event.target.closest('button[data-cents]');
+        if (!button) return;
+        cashInput.value = (Number(button.dataset.cents) / 100).toFixed(2);
+        updatePaymentForm();
+    });
+
+    cashInput.addEventListener('input', updatePaymentForm);
+    document.getElementById('checkout-payment-cancel').addEventListener('click', () => {
+        if (!isSubmitting) paymentDialog.close();
+    });
+    paymentDialog.addEventListener('cancel', event => {
+        if (isSubmitting) event.preventDefault();
+    });
+    paymentForm.addEventListener('submit', event => {
+        event.preventDefault();
+        if (isSubmitting || paymentSubmit.disabled) return;
+        const payment = paymentMethod === 'cash'
+            ? { method: 'cash', tenderedCents: tenderedCents() }
+            : { method: 'card' };
+        submitOrder(payment);
     });
 
     /* Start a new order */
@@ -1329,6 +1549,8 @@ function renderCheckout(cart, confirmedOrder = null) {
     });
 }
 
+let checkoutRewardsEmail = null;
+
 function setupCheckoutRewards() {
     const dialog = document.getElementById('checkout-rewards-dialog');
     const emailInput = document.getElementById('checkout-rewards-email');
@@ -1337,7 +1559,10 @@ function setupCheckoutRewards() {
     const joinPanel = document.getElementById('checkout-rewards-join');
     const continueButton = document.getElementById('checkout-rewards-continue');
 
+    checkoutRewardsEmail = null;
+
     function showAccount(account, created = false) {
+        checkoutRewardsEmail = account.email;
         accountPanel.hidden = false;
         joinPanel.hidden = true;
         document.getElementById('checkout-rewards-balance').textContent =
@@ -1349,10 +1574,14 @@ function setupCheckoutRewards() {
         continueButton.disabled = false;
     }
 
-    document.getElementById('checkout-rewards-skip').addEventListener('click', () => dialog.close());
+    document.getElementById('checkout-rewards-skip').addEventListener('click', () => {
+        checkoutRewardsEmail = null;
+        dialog.close();
+    });
     continueButton.addEventListener('click', () => dialog.close());
     dialog.addEventListener('cancel', event => {
         event.preventDefault();
+        checkoutRewardsEmail = null;
         dialog.close();
     });
 

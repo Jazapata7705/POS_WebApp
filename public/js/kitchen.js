@@ -174,17 +174,29 @@ async function renderTicket(order) {
     for (const item of order.items) {
         const mods = [];
 
-        if (item.sugar) {
-            mods.push(`${item.sugar} ${await T('sugar')}`);
-        }
+        if (!item.isWater) {
+            if (item.cupSize) {
+                mods.push(await T(
+                    `${item.cupSize[0].toUpperCase()}${item.cupSize.slice(1)}`
+                ));
+            }
 
-        if (item.ice) {
-            mods.push(await T(item.ice));
-        }
+            if (item.temperature) {
+                mods.push(await T(item.temperature));
+            }
 
-        for (const addon of item.addons || []) {
-            const addonName = addon.replaceAll('-', ' ');
-            mods.push(await T(addonName));
+            if (item.sugar) {
+                mods.push(`${item.sugar} ${await T('sugar')}`);
+            }
+
+            if (item.ice && item.temperature !== 'Hot') {
+                mods.push(await T(item.ice));
+            }
+
+            for (const addon of item.addons || []) {
+                const addonName = addon.replaceAll('-', ' ');
+                mods.push(await T(addonName));
+            }
         }
 
         const toggle = button(

@@ -270,6 +270,8 @@ function registerCustomerApi(app, {
                                 'name', m.name,
                                 'quantity', d.quantity,
                                 'unitPrice', d.unit_price,
+                                'cupSize', d.cup_size,
+                                'temperature', d.temperature,
                                 'sugar', d.sugar_level,
                                 'ice', d.ice_level,
                                 'addons', d.addons
