@@ -116,19 +116,21 @@
                                 const itemId = item.menu_item_id || item.id;
                                 const baseCents = Math.round((Number(item.current_price) || 0) * 100);
                                 const isWater = /\bwater\b/i.test(String(item.name || '').trim());
-                                const soldOut = Number(item.is_available) !== 1;
+                                const isFood = String(item.category || cat || '').trim().toLowerCase() === 'food';
+                                const soldOut = Number(item.is_available) !== 1 || Number(item.quantity_in_stock ?? 1) <= 0;
                             %>
                                 <article
                                     class="item-card<%= soldOut ? ' sold-out' : '' %>"
                                     data-item-id="<%= itemId %>"
                                     data-item-name="<%= item.name %>"
+                                    data-item-category="<%= item.category || cat %>"
                                     data-base-cents="<%= isWater ? 0 : baseCents %>"
                                     data-item-art="drink-<%= itemId %>">
 
                                     <button
                                         class="item-select"
                                         type="button"
-                                        aria-label="<%= soldOut ? item.name + ' is sold out' : (isWater ? 'Add ' : 'Customize ') + item.name %>"
+                                        aria-label="<%= soldOut ? item.name + ' is sold out' : (isWater || isFood ? 'Add ' : 'Customize ') + item.name %>"
                                         <%= soldOut ? ' disabled' : '' %>>
                                         <svg
                                             class="item-art"
@@ -149,6 +151,8 @@
                                         <span class="item-price">
                                             <% if (isWater) { %>
                                                 <span data-i18n="Free">Free</span>
+                                            <% } else if (isFood) { %>
+                                                $<%= (baseCents / 100).toFixed(2) %>
                                             <% } else { %>
                                                 <span data-i18n="Small">Small</span> $<%= (baseCents / 100).toFixed(2) %>
                                             <% } %>
@@ -157,7 +161,7 @@
                                         <% if (soldOut) { %>
                                             <span class="sold-out-label" data-i18n="Sold out">Sold out</span>
                                         <% } else { %>
-                                            <span class="add-btn customize-label" aria-hidden="true" data-i18n="<%= isWater ? 'Add' : 'Customize' %>"><%= isWater ? 'Add' : 'Customize' %></span>
+                                            <span class="add-btn customize-label" aria-hidden="true" data-i18n="<%= isWater || isFood ? 'Add' : 'Customize' %>"><%= isWater || isFood ? 'Add' : 'Customize' %></span>
                                         <% } %>
                                     </div>
                                 </article>

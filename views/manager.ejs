@@ -42,6 +42,58 @@
             font-size: 0.85rem;
             font-weight: 600;
         }
+
+        .manager-item-details {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem 1rem;
+            width: 100%;
+            margin: 0.35rem 0 0.75rem;
+            font-size: 0.9rem;
+        }
+
+        .manager-item-details strong {
+            font-weight: 700;
+        }
+
+        .manager-restock-form {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: end;
+            gap: 0.5rem;
+            width: 100%;
+            margin-top: 0.65rem;
+        }
+
+        .manager-restock-form label {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+            min-width: 125px;
+        }
+
+        .manager-restock-form input {
+            max-width: 150px;
+        }
+
+        .manager-restock-form button {
+            align-self: end;
+        }
+
+        .manager-feedback {
+            display: block;
+            width: 100%;
+            margin-top: 0.35rem;
+            font-size: 0.875rem;
+        }
+
+        .manager-feedback-success {
+            color: #198754;
+        }
+
+        .manager-feedback-error {
+            color: #b02a37;
+        }
     </style>
 </head>
 
@@ -125,9 +177,9 @@
 
             <p
                 class="manager-hint"
-                data-i18n="Change a drink's price or mark it sold out. Sold-out drinks stay on the menu but can't be ordered."
+                data-i18n="Change a drink's price, update availability, and restock inventory. Sold-out drinks stay on the menu but can't be ordered."
             >
-                Change a drink's price or mark it sold out. Sold-out drinks stay on the menu but can't be ordered.
+                Change a drink's price, update availability, and restock inventory. Sold-out drinks stay on the menu but can't be ordered.
             </p>
 
             <!-- Low Stock Warning Section -->
@@ -277,6 +329,23 @@
 
                         <li id="item-<%= id %>" class="manager-row">
 
+                            <div class="manager-item-details">
+                                <span>
+                                    <strong data-i18n="Category:">Category:</strong>
+                                    <span data-i18n="<%= item.category || 'Uncategorized' %>"><%= item.category || 'Uncategorized' %></span>
+                                </span>
+
+                                <span>
+                                    <strong data-i18n="Quantity in stock:">Quantity in stock:</strong>
+                                    <span class="stock-count"><%= Number(item.quantity_in_stock) || 0 %></span>
+                                </span>
+
+                                <span>
+                                    <strong data-i18n="Low-stock threshold:">Low-stock threshold:</strong>
+                                    <%= Number(item.low_stock_threshold) || 0 %>
+                                </span>
+                            </div>
+
                             <form
                                 class="manager-form"
                                 method="post"
@@ -333,27 +402,42 @@
                                 </button>
 
                                 <% if (savedId === id) { %>
-
-                                    <span
-                                        class="manager-status"
-                                        role="status"
-                                        data-i18n="Saved"
-                                    >
-                                        Saved
-                                    </span>
-
+                                    <span class="manager-status" role="status" data-i18n="Saved">Saved</span>
                                 <% } else if (errorId === id) { %>
-
-                                    <span
-                                        class="manager-status manager-status-error"
-                                        role="alert"
-                                        data-i18n="Enter a price from 0 to 100"
-                                    >
-                                        Enter a price from 0 to 100
-                                    </span>
-
+                                    <span class="manager-status manager-status-error" role="alert" data-i18n="Enter a price from 0 to 100">Enter a price from 0 to 100</span>
                                 <% } %>
 
+                            </form>
+
+                            <form
+                                class="manager-restock-form"
+                                method="post"
+                                action="/manager/items/<%= id %>/restock"
+                            >
+                                <label>
+                                    <span data-i18n="Add stock quantity">Add stock quantity</span>
+                                    <input
+                                        name="quantity"
+                                        type="number"
+                                        min="1"
+                                        max="1000000"
+                                        step="1"
+                                        inputmode="numeric"
+                                        placeholder="e.g. 25"
+                                        data-i18n-placeholder="e.g. 25"
+                                        required
+                                    >
+                                </label>
+
+                                <button class="manager-save" type="submit" data-i18n="Restock">
+                                    Restock
+                                </button>
+
+                                <% if (restockedId === id) { %>
+                                    <span class="manager-feedback manager-feedback-success" role="status" data-i18n="Inventory restocked successfully.">Inventory restocked successfully.</span>
+                                <% } else if (stockErrorId === id) { %>
+                                    <span class="manager-feedback manager-feedback-error" role="alert" data-i18n="Enter a whole number between 1 and 1,000,000.">Enter a whole number between 1 and 1,000,000.</span>
+                                <% } %>
                             </form>
 
                         </li>

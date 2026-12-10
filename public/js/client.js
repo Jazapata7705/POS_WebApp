@@ -1,4 +1,3 @@
-
 const CART_KEY = 'drink-cart-v1';
 const CONFIRMED_ORDER_KEY = 'drink-confirmed-order-v1';
 
@@ -354,7 +353,9 @@ function registerMenuTranslations() {
                 'aria-label',
                 card.classList.contains('sold-out')
                     ? `${drinkName} is sold out`
-                    : `Customize ${drinkName}`
+                    : String(card.dataset.itemCategory || '').trim().toLowerCase() === 'food'
+                        ? `Add ${drinkName}`
+                        : `Customize ${drinkName}`
             );
         }
 
@@ -491,26 +492,32 @@ function normalizeCart(stored) {
         Array.isArray(line.addons)
     ).map(line => {
         const water = isWaterName(line.name);
+        const menuCard = document.querySelector(
+            `.item-card[data-item-id="${CSS.escape(line.id)}"]`
+        );
+        const food = Boolean(line.isFood) ||
+            String(menuCard?.dataset.itemCategory || '').trim().toLowerCase() === 'food';
         const slush = isSlushName(line.name);
         const supportsHot = supportsHotName(line.name);
-        const temperature = !water && supportsHot && line.temperature === 'Hot'
+        const temperature = !water && !food && supportsHot && line.temperature === 'Hot'
             ? 'Hot'
             : 'Cold';
         return {
             ...line,
             baseCents: water ? 0 : line.baseCents,
             isWater: water,
+            isFood: food,
             isSlush: slush,
             supportsHot,
-            size: water
+            size: water || food
                 ? 'small'
                 : Object.hasOwn(CUP_SIZE_EXTRA_CENTS, line.size) ? line.size : 'small',
             temperature,
-            sugar: water ? '100%' : line.sugar,
-            ice: water || temperature === 'Hot'
+            sugar: water || food ? '100%' : line.sugar,
+            ice: water || food || temperature === 'Hot'
                 ? 'No ice'
                 : slush && line.ice === 'Less ice' ? 'Regular ice' : line.ice,
-            addons: water ? [] : [...new Set(
+            addons: water || food ? [] : [...new Set(
                 line.addons.filter(id => ADD_ONS_BY_ID.has(id))
             )]
         };
@@ -582,8 +589,6 @@ function saveConfirmedOrder(cart, orderId) {
         return false;
     }
 }
-
-
 /* --------------------------------------------------
    PRICING
 -------------------------------------------------- */
@@ -605,12 +610,14 @@ function addonsTotalCents(addonIds) {
 
 function configuredPriceCents(line) {
     if (line.isWater || isWaterName(line.name)) return 0;
+    if (line.isFood) return line.baseCents;
     return line.baseCents +
         (CUP_SIZE_EXTRA_CENTS[line.size] || 0) +
         (line.mysteryToken ? 0 : addonsTotalCents(line.addons));
 }
 
 function configurationKey(line) {
+    if (line.isFood) return JSON.stringify([line.id, 'food']);
     return JSON.stringify([
         line.id,
         Boolean(line.mysteryToken),
@@ -762,6 +769,7 @@ function setupMenu(cart) {
             baseCents: isWater ? 0 : Number(card.dataset.baseCents) || 0,
             artId: card.dataset.itemArt,
             isWater,
+            isFood: String(card.dataset.itemCategory || '').trim().toLowerCase() === 'food',
             isSlush: isSlushName(card.dataset.itemName),
             supportsHot: supportsHotName(card.dataset.itemName)
         };
@@ -824,7 +832,7 @@ function setupMenu(cart) {
     function editLine(index) {
         const line = cart[index];
 
-        if (!line || line.mysteryToken || line.isWater || isWaterName(line.name)) return;
+        if (!line || line.mysteryToken || line.isWater || line.isFood || isWaterName(line.name)) return;
 
         const card = document.querySelector(
             `.item-card[data-item-id="${CSS.escape(line.id)}"]`
@@ -841,12 +849,13 @@ function setupMenu(cart) {
 
             const drink = drinkFromCard(card);
 
-            if (drink.isWater) {
+            if (drink.isWater || drink.isFood) {
                 storeLine({
                     id: drink.id,
                     name: drink.name,
-                    baseCents: 0,
-                    isWater: true,
+                    baseCents: drink.isWater ? 0 : drink.baseCents,
+                    isWater: drink.isWater,
+                    isFood: drink.isFood,
                     size: 'small',
                     temperature: 'Cold',
                     sugar: '100%',
@@ -1045,8 +1054,6 @@ function setupMenu(cart) {
 
     updateCartBadge(cart);
 }
-
-
 /* --------------------------------------------------
    CART BADGE
 -------------------------------------------------- */
@@ -1116,7 +1123,7 @@ function renderMenuCart(list, total, cart, changeQuantity, editLine) {
         const customizations = document.createElement('span');
         customizations.className = 'cart-item-customizations';
 
-        const customizationParts = line.isWater ? [] : [
+        const customizationParts = line.isWater || line.isFood ? [] : [
             `Cup size: ${line.size[0].toUpperCase()}${line.size.slice(1)}`,
             `Temperature: ${line.temperature}`,
             `Sugar: ${line.sugar}`,
@@ -1155,7 +1162,9 @@ function renderMenuCart(list, total, cart, changeQuantity, editLine) {
 
         const description = line.isWater
             ? `${line.name}, free`
-            : `${line.name}, ${line.size[0].toUpperCase()}${line.size.slice(1)}, ` +
+            : line.isFood
+                ? `${line.name}, ${formatMoney(configuredPriceCents(line))}`
+                : `${line.name}, ${line.size[0].toUpperCase()}${line.size.slice(1)}, ` +
                 `${line.temperature}, ${line.sugar}, ` +
                 `${line.temperature === 'Hot' ? '' : `${line.ice}, `}` +
                 `${addonNames.join(', ') || 'no add-ons'}`;
@@ -1175,7 +1184,7 @@ function renderMenuCart(list, total, cart, changeQuantity, editLine) {
             setRuntimeText(button, label);
 
             button.hidden = label === 'Edit' &&
-                (Boolean(line.mysteryToken) || Boolean(line.isWater));
+                (Boolean(line.mysteryToken) || Boolean(line.isWater) || Boolean(line.isFood));
 
             setRuntimeAttribute(
                 button,
@@ -1265,7 +1274,7 @@ function renderCheckout(cart, confirmedOrder = null) {
 
         itemHeading.append(name, quantity);
 
-        if (!confirmed && !line.mysteryToken && !line.isWater) {
+        if (!confirmed && !line.mysteryToken && !line.isWater && !line.isFood) {
             const edit = document.createElement('a');
 
             edit.className = 'checkout-edit';
@@ -1284,7 +1293,7 @@ function renderCheckout(cart, confirmedOrder = null) {
 
         details.append(itemHeading);
 
-        if (!line.isWater) {
+        if (!line.isWater && !line.isFood) {
             const choices = document.createElement('ul');
             choices.className = 'checkout-customizations';
 
@@ -1548,7 +1557,6 @@ function renderCheckout(cart, confirmedOrder = null) {
         }
     });
 }
-
 let checkoutRewardsEmail = null;
 
 function setupCheckoutRewards() {

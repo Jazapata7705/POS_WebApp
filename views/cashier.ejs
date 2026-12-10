@@ -186,6 +186,7 @@
                         const stock = Number(item.quantity_in_stock);
                         const threshold = Number(item.low_stock_threshold);
                         const isWater = /\bwater\b/i.test(String(item.name || '').trim());
+                        const isFood = String(item.category || '').trim().toLowerCase() === 'food';
                         const soldOut = Number(item.is_available) !== 1 || stock <= 0;
                         const lowStock = !soldOut && stock <= threshold;
                         const sku = String(item.sku ?? itemId);
@@ -222,6 +223,8 @@
                         <span class="item-price">
                             <% if (isWater) { %>
                                 <span data-i18n="Free">Free</span>
+                            <% } else if (isFood) { %>
+                                $<%= Number(item.current_price).toFixed(2) %>
                             <% } else { %>
                                 <span data-i18n="Small">Small</span> $<%= Number(item.current_price).toFixed(2) %>
                             <% } %>
@@ -787,6 +790,16 @@
 
                 if (!card) return;
 
+                if (String(card.dataset.category || '').trim().toLowerCase() === 'food') {
+                    addFoodToCart(
+                        Number(card.dataset.itemId),
+                        card.dataset.itemName,
+                        Number(card.dataset.itemPrice),
+                        card
+                    );
+                    return;
+                }
+
                 openCustomizeModal(
                     Number(card.dataset.itemId),
                     card.dataset.itemName,
@@ -934,6 +947,34 @@
         // --------------------------------------------------
         // DRINK CUSTOMIZATION
         // --------------------------------------------------
+
+        function addFoodToCart(id, name, price, trigger = null) {
+            const existing = cart.find(item =>
+                String(item.id) === String(id) && item.isFood
+            );
+
+            if (existing) {
+                existing.quantity += 1;
+            } else {
+                cart.push({
+                    id,
+                    name,
+                    price,
+                    basePrice: price,
+                    isFood: true,
+                    size: 'small',
+                    temperature: 'Cold',
+                    quantity: 1,
+                    sugar: '100%',
+                    ice: 'No ice',
+                    addons: []
+                });
+            }
+
+            renderCart();
+            resetSearch();
+            trigger?.focus();
+        }
 
         async function openCustomizeModal(
             id,
@@ -1115,7 +1156,7 @@
 
         function editItem(index, trigger = null) {
             const line = cart[index];
-            if (!line) return;
+            if (!line || line.isFood) return;
 
             openCustomizeModal(
                 line.id,
@@ -1277,6 +1318,8 @@
                 originalTexts.push(item.name);
                 if (isWaterName(item.name)) {
                     originalTexts.push('Free');
+                } else if (item.isFood) {
+                    // Food has no drink customization details.
                 } else {
                     const size = item.size || 'small';
                     originalTexts.push(`${size[0].toUpperCase()}${size.slice(1)}`);
@@ -1328,6 +1371,27 @@
                     language === 'en'
                         ? item.name
                         : translatedTexts[translationIndex++];
+
+                if (item.isFood) {
+                    const safeName = escapeHTML(translatedName);
+                    html += `
+                        <div class="cart-row" role="listitem">
+                            <div class="cart-row-info">
+                                <strong>${safeName}</strong>
+                                <div class="cart-row-details">$${Number(item.price).toFixed(2)} each</div>
+                            </div>
+                            <div class="qty-controls">
+                                <button type="button" class="qty-btn"
+                                        aria-label="${escapeHTML(removeText)} ${safeName}"
+                                        onclick="updateQty(${index}, -1)">−</button>
+                                <span><span class="visually-hidden">${escapeHTML(quantityText)} </span>${item.quantity}</span>
+                                <button type="button" class="qty-btn"
+                                        aria-label="${escapeHTML(addText)} ${safeName}"
+                                        onclick="updateQty(${index}, 1)">+</button>
+                            </div>
+                        </div>`;
+                    continue;
+                }
 
                 if (isWaterName(item.name)) {
                     const freeText = language === 'en'
@@ -1626,7 +1690,7 @@
             if (!rewardsCheckout || !selectedRewardsAccount) return 0;
 
             const drinksInCart = cart.reduce(
-                (sum, item) => sum + (isWaterName(item.name) ? 0 : item.quantity),
+                (sum, item) => sum + (isWaterName(item.name) || item.isFood ? 0 : item.quantity),
                 0
             );
 
@@ -1639,7 +1703,7 @@
         function rewardsDiscountForCart(count) {
             if (count <= 0) return 0;
 
-            const prices = cart.filter(item => !isWaterName(item.name)).flatMap(item =>
+            const prices = cart.filter(item => !isWaterName(item.name) && !item.isFood).flatMap(item =>
                 Array(item.quantity).fill(
                     Math.round(item.price * 100)
                 )

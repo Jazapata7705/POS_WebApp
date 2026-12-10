@@ -379,17 +379,17 @@ app.get('/kiosk', async (req, res) => {
     try {
         const query_res = await pool.query('SELECT * FROM menuitem ORDER BY menu_item_id;');
         const items = query_res.rows;
-        
+
         // Extract unique, non-null categories from the database items
         const categories = [...new Set([...items.map(item => item.category).filter(Boolean), 'Seasonal'])];
-        
+
         const data = { 
             name: 'menu_items', 
             items: items,
             categories: categories, 
             mysteryPriceCents: MYSTERY_PRICE_CENTS
         };
-        
+
         res.render('index', data);
     } catch (err) {
         console.error('Error executing query:', err);
@@ -517,7 +517,6 @@ async function handleOrder(req, res, customerAccountId = null) {
     const rewards = req.body?.rewards;
     const rewardsEmail = rewards == null ? null : normalizeRewardsEmail(rewards.email);
     const rewardsRedeemCount = rewards?.redeemCount ?? 0;
-
     if (
         (payment !== undefined && paymentMethod !== 'cash' && paymentMethod !== 'card') ||
         (paymentMethod === 'cash' && (!Number.isInteger(tenderedCents) || tenderedCents < 0 || tenderedCents > 1000000))
@@ -1118,7 +1117,6 @@ async function renderRecentOrders(req, res) {
 
 app.get('/orders', renderRecentOrders);
 app.get('/manager/orders', renderRecentOrders);
-
 // Manager Menu Page
 app.get('/manager', async (req, res) => {
     try {
@@ -1127,13 +1125,16 @@ app.get('/manager', async (req, res) => {
             managerUnlocked: true,
             items: query_res.rows,
             savedId: Number(req.query.saved) || null,
-            errorId: Number(req.query.error) || null
+            errorId: Number(req.query.error) || null,
+            restockedId: Number(req.query.restocked) || null,
+            stockErrorId: Number(req.query.stockError) || null
         });
     } catch (err) {
         console.error('Error executing query:', err);
         res.status(500).send('Server error retrieving menu items from database.');
     }
 });
+
 // Add a new menu item
 app.post('/manager/items/add', async (req, res) => {
     const name = String(req.body.name ?? '').trim();
@@ -1180,6 +1181,44 @@ app.post('/manager/items/add', async (req, res) => {
         client.release();
     }
 });
+
+// Add inventory to an existing menu item without overwriting its current stock.
+app.post('/manager/items/:id/restock', async (req, res) => {
+    const menuItemId = Number(req.params.id);
+    const quantityText = String(req.body.quantity ?? '').trim();
+    const quantity = Number(quantityText);
+
+    if (
+        !Number.isInteger(menuItemId) ||
+        menuItemId < 1 ||
+        !/^\d+$/.test(quantityText) ||
+        !Number.isSafeInteger(quantity) ||
+        quantity < 1 ||
+        quantity > 1000000
+    ) {
+        return res.redirect(`/manager?stockError=${menuItemId}#item-${menuItemId}`);
+    }
+
+    try {
+        const result = await pool.query(
+            `UPDATE menuitem
+             SET quantity_in_stock = quantity_in_stock + $1
+             WHERE menu_item_id = $2
+             RETURNING quantity_in_stock`,
+            [quantity, menuItemId]
+        );
+
+        if (result.rowCount === 0) {
+            return res.status(404).send('Menu item not found.');
+        }
+
+        return res.redirect(`/manager?restocked=${menuItemId}#item-${menuItemId}`);
+    } catch (err) {
+        console.error('Error restocking menu item:', err);
+        return res.status(500).send('Server error restocking menu item.');
+    }
+});
+
 // Update a menu item's price and availability
 app.post('/manager/items/:id', async (req, res) => {
     const menuItemId = Number(req.params.id);
@@ -1299,7 +1338,7 @@ app.get('/cashier', async (req, res) => {
         const query_res = await pool.query('SELECT * FROM menuitem WHERE is_available = 1 ORDER BY category, menu_item_id;');
         const items = query_res.rows;
         const categories = [...new Set(items.map(item => item.category).filter(Boolean))];
-        
+
         // Query total orders for today. 
         const count_res = await pool.query(
             "SELECT COUNT(*) as count FROM orders WHERE DATE(order_timestamp) = CURRENT_DATE;"
