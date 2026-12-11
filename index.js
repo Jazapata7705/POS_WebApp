@@ -3,11 +3,11 @@ const { Pool } = require('pg');
 const session = require('express-session');
 const PgStore = require('connect-pg-simple')(session);
 const { rateLimit } = require('express-rate-limit');
-const { createHmac, randomInt, scrypt, timingSafeEqual } = require('node:crypto');
-const { promisify } = require('node:util');
+const { createHmac, randomInt, timingSafeEqual } = require('node:crypto');
 const { registerCustomerApi } = require('./customer-api');
 const { createAssistantRouter } = require('./assistant-api');
 const { createWeatherRouter } = require('./weather-api');
+const { hasManagerAccess, hasKitchenAccess, hasCashierAccess, MANAGER_SESSION_MS, registerStaffGoogleAuth } = require('./staff-google-auth');
 require('dotenv').config();
 
 // Create express app
@@ -38,7 +38,6 @@ const pool = new Pool({
 
 const appOrigin = process.env.APP_ORIGIN;
 const sessionSecret = process.env.SESSION_SECRET;
-const passwordHashPattern = /^[a-f0-9]{32}:[a-f0-9]{128}$/i;
 // Validate required environment variables for machine translation
 const azureTranslatorKey = process.env.AZURE_TRANSLATOR_KEY;
 const azureTranslatorEndpoint = process.env.AZURE_TRANSLATOR_ENDPOINT;
@@ -49,10 +48,8 @@ if (!azureTranslatorKey || !azureTranslatorEndpoint || !azureTranslatorRegion) {
 }
 
 if (!appOrigin ||
-    !/^[a-f0-9]{64}$/i.test(sessionSecret ?? '') ||
-    !passwordHashPattern.test(process.env.MANAGER_PASSWORD_HASH ?? '') ||
-    !passwordHashPattern.test(process.env.KITCHEN_PASSWORD_HASH ?? '')) {
-    throw new Error('Check APP_ORIGIN, SESSION_SECRET, MANAGER_PASSWORD_HASH, and KITCHEN_PASSWORD_HASH in .env.');
+    !/^[a-f0-9]{64}$/i.test(sessionSecret ?? '')) {
+    throw new Error('Check APP_ORIGIN and SESSION_SECRET in .env.');
 }
 
 const appUrl = new URL(appOrigin);
@@ -107,33 +104,12 @@ app.use('/api/kiosk/weather', createWeatherRouter());
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
-function parsePasswordHash(value) {
-    const [saltHex, hashHex] = value.split(':');
-    return { salt: Buffer.from(saltHex, 'hex'), hash: Buffer.from(hashHex, 'hex') };
-}
-
-const deriveKey = promisify(scrypt);
-// Each staff area gets its own password, sign-in page, and session length.
-const staffRoles = {
-    manager: {
-        password: parsePasswordHash(process.env.MANAGER_PASSWORD_HASH),
-        sessionMs: 15 * 60 * 1000,
-        view: 'manager',
-        allowedRoles: ['manager']
-    },
-    kitchen: {
-        password: parsePasswordHash(process.env.KITCHEN_PASSWORD_HASH),
-        sessionMs: 12 * 60 * 60 * 1000, // a kitchen screen stays signed in for a shift
-        view: 'kitchen',
-        allowedRoles: ['kitchen', 'manager'] // managers can open the kitchen, not the reverse
-    }
-};
-const staffPaths = [...Object.keys(staffRoles).map(role => `/${role}`), '/cashier'];
+const staffPaths = ['/manager', '/kitchen', '/cashier'];
 const cookieName = 'pos.manager.sid';
 const cookieOptions = {
     path: '/',
     httpOnly: true,
-    sameSite: 'strict',
+    sameSite: 'lax', // Allow the top-level redirect back from Google.
     secure: secureCookie
 };
 
@@ -155,79 +131,52 @@ app.use(staffPaths, session({
     }),
     resave: false,
     saveUninitialized: false,
-    cookie: { ...cookieOptions, maxAge: staffRoles.manager.sessionMs }
+    cookie: { ...cookieOptions, maxAge: MANAGER_SESSION_MS }
 }));
 
-for (const [role, { password: expected, sessionMs, view, allowedRoles }] of Object.entries(staffRoles)) {
-    const home = `/${role}`;
-    const untilKey = `${role}Until`;
-    const hasAccess = req => allowedRoles.some(r => req.session?.[`${r}Until`] > Date.now());
-    const renderLogin = (res, status = 200, loginError = null) =>
-        res.status(status).render(view, { [`${role}Unlocked`]: false, loginError });
+function logout(redirectTo) {
+    return (req, res, next) => {
+        req.session.destroy(err => {
+            if (err) return next(err);
+            res.clearCookie(cookieName, cookieOptions);
+            return res.redirect(303, redirectTo);
+        });
+    };
+}
 
-    app.get(`${home}/login`, (req, res) => {
-        if (hasAccess(req)) return res.redirect(303, home);
-        return renderLogin(res);
-    });
-
-    // Separate limiter per role so kitchen typos never lock out the manager
-    const limitLogin = rateLimit({
+function limitStaffLogin() {
+    return rateLimit({
         windowMs: 15 * 60 * 1000,
         limit: 5,
         message: 'Too many sign-in attempts. Try again in 15 minutes.'
     });
+}
 
-    app.post(`${home}/login`, limitLogin, async (req, res, next) => {
-        const password = req.body?.password;
-        if (typeof password !== 'string' ||
-            password.length === 0 ||
-            Buffer.byteLength(password, 'utf8') > 1024) {
-            return renderLogin(res, 400, 'Enter a valid password.');
-        }
+registerStaffGoogleAuth(app, {
+    appOrigin,
+    clientId: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    staffPasswordHashes: {
+        kitchen: process.env.KITCHEN_PASSWORD_HASH,
+        cashier: process.env.CASHIER_PASSWORD_HASH
+    },
+    limitStaffLogin,
+    logout
+});
 
-        const hash = await deriveKey(password, expected.salt, expected.hash.length, {
-            N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024
-        });
-
-        if (!timingSafeEqual(hash, expected.hash)) {
-            return renderLogin(res, 401, 'Incorrect password.');
-        }
-
-        req.session.regenerate((err) => {
-            if (err) return next(err);
-            req.session[untilKey] = Date.now() + sessionMs;
-            req.session.cookie.maxAge = sessionMs;
-            req.session.save((saveErr) => {
-                if (saveErr) return next(saveErr);
-                return res.redirect(303, home);
-            });
-        });
-    });
-
-    app.post(`${home}/logout`, (req, res, next) => {
-        req.session.destroy((err) => {
-            if (err) return next(err);
-            res.clearCookie(cookieName, cookieOptions);
-            return res.redirect(303, `${home}/login`);
-        });
-    });
-
+for (const [home, hasAccess] of [
+    ['/manager', hasManagerAccess],
+    ['/kitchen', hasKitchenAccess],
+    ['/cashier', hasCashierAccess]
+]) {
     app.use(home, (req, res, next) => {
         if (hasAccess(req)) return next();
         if (req.method === 'GET' || req.method === 'HEAD') {
             return res.redirect(303, `${home}/login`);
         }
-        return res.status(401).send('Sign-in required.');
+        return res.status(401).send('Staff sign-in required.');
     });
 }
-
-app.use('/cashier', (req, res, next) => {
-    if (req.session?.managerUntil > Date.now()) return next();
-    if (req.method === 'GET' || req.method === 'HEAD') {
-        return res.redirect(303, '/manager/login');
-    }
-    return res.status(401).send('Staff sign-in required.');
-});
 
 const { registerSalesReport } = require('./sales-report');
 registerSalesReport(app, pool);

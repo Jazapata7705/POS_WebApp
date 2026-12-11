@@ -86,6 +86,10 @@
 
         <%- include('partials/language-selector') %>
 
+        <form method="post" action="/cashier/logout">
+            <button type="submit" data-i18n="Sign out">Sign out</button>
+        </form>
+
         <div class="daily-tracker">
             <span data-i18n="Total Orders Today:">Total Orders Today:</span>
             <span id="dailyOrderCount"><%= todayCount %></span>

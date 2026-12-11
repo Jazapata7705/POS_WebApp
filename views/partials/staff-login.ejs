@@ -26,46 +26,56 @@
             <%= label %> sign-in
         </h1>
 
+        <% if (loginError) { %>
+            <p
+                class="manager-status-error"
+                role="alert"
+                data-i18n="<%= loginError %>"
+            >
+                <%= loginError %>
+            </p>
+        <% } %>
+
         <form
             class="manager-login-form"
             method="post"
             action="<%= action %>"
         >
-            <label
-                for="password"
-                data-i18n="<%= label %> password"
-            >
-                <%= label %> password
-            </label>
-
-            <input
-                id="password"
-                name="password"
-                type="password"
-                autocomplete="current-password"
-                required
-                data-i18n-placeholder="Enter your password"
-                placeholder="Enter your password"
-            >
-
-            <% if (loginError) { %>
-                <p
-                    class="manager-status-error"
-                    role="alert"
-                    data-i18n="<%= loginError %>"
-                >
-                    <%= loginError %>
-                </p>
-            <% } %>
-
             <button
-                class="proceed-checkout-btn"
+                class="proceed-checkout-btn staff-google-button"
                 type="submit"
-                data-i18n="<%= button %>"
+                <% if (disabled) { %>disabled<% } %>
             >
-                <%= button %>
+                <span class="staff-google-icon" aria-hidden="true">
+                    <svg viewBox="0 0 48 48" width="14" height="14" focusable="false">
+                        <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.2h6.7c3.9-3.6 6-8.8 6-15.1z"/>
+                        <path fill="#34A853" d="M24 44c5.5 0 10.2-1.8 13.6-4.9l-6.7-5.2a12.3 12.3 0 0 1-18.5-6.5H5.5v5.4A20 20 0 0 0 24 44z"/>
+                        <path fill="#FBBC05" d="M12.4 27.4a12 12 0 0 1 0-7v-5.4H5.5a20 20 0 0 0 0 17.8l6.9-5.4z"/>
+                        <path fill="#EA4335" d="M24 12c3 0 5.6 1 7.7 3l5.8-5.8A19.2 19.2 0 0 0 24 4 20 20 0 0 0 5.5 15l6.9 5.4A12.1 12.1 0 0 1 24 12z"/>
+                    </svg>
+                </span>
+                <span data-i18n="Sign in with Google">Sign in with Google</span>
             </button>
         </form>
+
+        <% if (typeof passwordAction !== 'undefined' && passwordAction) { %>
+            <% if (!disabled) { %>
+                <p class="staff-login-divider"><span data-i18n="OR">OR</span></p>
+            <% } %>
+            <form class="manager-login-form" method="post" action="<%= passwordAction %>">
+                <label for="staff-password" data-i18n="Password">Password</label>
+                <input
+                    id="staff-password"
+                    type="password"
+                    name="password"
+                    autocomplete="current-password"
+                    required
+                >
+                <button class="proceed-checkout-btn" type="submit" data-i18n="Sign in with password">
+                    Sign in with password
+                </button>
+            </form>
+        <% } %>
 
     </section>
 </main>

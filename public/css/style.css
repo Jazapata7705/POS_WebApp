@@ -1295,6 +1295,43 @@ p {
     gap: 0.75rem;
 }
 
+.staff-google-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 1.35rem;
+    height: 1.35rem;
+    border-radius: 50%;
+    background: #fff;
+}
+
+.staff-google-button:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+}
+
+.staff-google-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.staff-login-divider {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    margin: 0.9rem 0;
+    color: var(--ink);
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.staff-login-divider::before,
+.staff-login-divider::after {
+    content: "";
+    flex: 1;
+    border-top: 1px solid var(--line);
+}
+
 .manager-login-form label {
     font-weight: 700;
 }

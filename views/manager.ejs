@@ -102,8 +102,8 @@
 
         <%- include('partials/staff-login', {
             label: 'Manager',
-            action: '/manager/login',
-            button: 'Unlock dashboard',
+            action: '/manager/auth/google',
+            disabled: !googleConfigured,
             loginError
         }) %>
 

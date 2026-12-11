@@ -15,7 +15,13 @@
 </head>
 <body data-page="kitchen">
     <% if (!kitchenUnlocked) { %>
-    <%- include('partials/staff-login', { label: 'Kitchen', action: '/kitchen/login', button: 'Open kitchen display', loginError }) %>
+    <%- include('partials/staff-login', {
+        label: 'Kitchen',
+        action: '/kitchen/auth/google',
+        disabled: !googleConfigured,
+        passwordAction: passwordConfigured ? '/kitchen/login' : null,
+        loginError
+    }) %>
     <% } else { %>
     <header class="navbar kitchen-bar">
         <a class="logo"
