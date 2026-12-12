@@ -1355,6 +1355,31 @@ p {
     margin: 0;
 }
 
+.inventory-card h2 {
+    margin-top: 2rem;
+}
+
+.inventory-table-container {
+    overflow-x: auto;
+}
+
+.inventory-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.inventory-table th,
+.inventory-table td {
+    padding: 0.65rem 0.85rem;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+}
+
+.inventory-table td strong {
+    margin-left: 0.4rem;
+    color: var(--pink-dark);
+}
+
 .kiosk-text-controls {
     display: flex;
     flex-wrap: wrap;

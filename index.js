@@ -178,6 +178,9 @@ for (const [home, hasAccess] of [
     });
 }
 
+const { recordSupplyUsage, registerInventory } = require('./inventory');
+registerInventory(app, pool);
+
 const { registerSalesReport } = require('./sales-report');
 registerSalesReport(app, pool);
 
@@ -820,6 +823,13 @@ async function handleOrder(req, res, customerAccountId = null) {
         );
 
         const orderId = orderRes.rows[0].order_id;
+        const supplyShortages = await recordSupplyUsage(client, orderId, requestedByItem);
+        if (supplyShortages.length) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({
+                error: 'Insufficient supply inventory: ' + supplyShortages.join(', ') + '.'
+            });
+        }
 
         // -----------------------------------------
         // 8. Insert individual order details
