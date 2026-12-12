@@ -10,7 +10,7 @@
 <body>
     <%- include('partials/manager-header', { activePage: '/manager/inventory' }) %>
 
-    <main class="checkout-page">
+    <main class="checkout-page inventory-page">
         <div class="checkout-card inventory-card">
             <h1 data-i18n="Inventory">Inventory</h1>
 
@@ -52,11 +52,13 @@
                             <th scope="col" data-i18n="Type">Type</th>
                             <th scope="col" data-i18n="On hand">On hand</th>
                             <th scope="col" data-i18n="Reorder level">Reorder level</th>
+                            <th scope="col" data-i18n="Restock">Restock</th>
                         </tr>
                     </thead>
                     <tbody>
                         <% for (const item of stock) { %>
-                            <tr>
+                            <% const id = item.inventory_item_id; %>
+                            <tr id="stock-<%= id %>">
                                 <th scope="row"><%= item.name %></th>
                                 <td><%= item.is_supply ? 'Supply' : 'Ingredient' %></td>
                                 <td>
@@ -64,6 +66,19 @@
                                     <% if (item.low_stock) { %><strong data-i18n="Low stock">Low stock</strong><% } %>
                                 </td>
                                 <td><%= Number(item.reorder_level) %> <%= item.unit %></td>
+                                <td>
+                                    <form class="inventory-restock" method="post" action="/manager/inventory/<%= id %>/restock">
+                                        <input name="quantity" type="number" min="1" max="1000000" step="1"
+                                               inputmode="numeric" placeholder="e.g. 25" data-i18n-placeholder="e.g. 25"
+                                               aria-label="Add stock quantity" data-i18n-aria-label="Add stock quantity" required>
+                                        <button class="manager-save" type="submit" data-i18n="Restock">Restock</button>
+                                    </form>
+                                    <% if (restockedId === id) { %>
+                                        <p class="inventory-feedback inventory-feedback-success" role="status" data-i18n="Inventory restocked successfully.">Inventory restocked successfully.</p>
+                                    <% } else if (stockErrorId === id) { %>
+                                        <p class="inventory-feedback inventory-feedback-error" role="alert" data-i18n="Enter a whole number between 1 and 1,000,000.">Enter a whole number between 1 and 1,000,000.</p>
+                                    <% } %>
+                                </td>
                             </tr>
                         <% } %>
                     </tbody>

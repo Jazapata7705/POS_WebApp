@@ -27,11 +27,17 @@ function allowsLocalManagerPassword(req) {
         LOOPBACK_ADDRESSES.has(req.socket.remoteAddress);
 }
 
-const hasManagerAccess = req => hasGoogleAccess(req, 'manager') || (
-    req.session?.localManagerPasswordVerified === true &&
-    req.session.managerUntil > Date.now() &&
-    allowsLocalManagerPassword(req)
-);
+function managerPasswordClaim(req) {
+    if (allowsLocalManagerPassword(req)) return 'localManagerPasswordVerified';
+    if (req.app.locals.renderManagerPasswordEnabled && req.secure) return 'renderManagerPasswordVerified';
+    return null;
+}
+
+const hasManagerAccess = req => {
+    if (hasGoogleAccess(req, 'manager')) return true;
+    const claim = managerPasswordClaim(req);
+    return claim !== null && req.session?.[claim] === true && req.session.managerUntil > Date.now();
+};
 function hasStaffAccess(req, role) {
     return hasManagerAccess(req) || hasGoogleAccess(req, role) || (
         role !== 'manager' &&
@@ -65,8 +71,14 @@ function registerStaffGoogleAuth(app, { appOrigin, clientId, clientSecret, staff
     app.locals.localManagerPasswordEnabled = process.env.NODE_ENV !== 'production' &&
         !process.env.RENDER && localOrigin.protocol === 'http:' &&
         LOCAL_HOSTS.has(localOrigin.hostname);
+    app.locals.renderManagerPasswordEnabled = process.env.RENDER === 'true' &&
+        process.env.NODE_ENV === 'production' && localOrigin.protocol === 'https:' &&
+        process.env.ALLOW_RENDER_MANAGER_PASSWORD === 'true' &&
+        passwordHashPattern.test(staffPasswordHashes.manager ?? '');
     const passwordRoles = ['kitchen', 'cashier'];
-    if (app.locals.localManagerPasswordEnabled) passwordRoles.push('manager');
+    const managerPasswordEnabled = app.locals.localManagerPasswordEnabled ||
+        app.locals.renderManagerPasswordEnabled;
+    if (managerPasswordEnabled) passwordRoles.push('manager');
     const passwords = Object.fromEntries(passwordRoles.flatMap(role => {
         const value = staffPasswordHashes[role];
         if (!passwordHashPattern.test(value ?? '')) return [];
@@ -76,7 +88,7 @@ function registerStaffGoogleAuth(app, { appOrigin, clientId, clientSecret, staff
     }));
 
     const passwordFor = (req, role) =>
-        role !== 'manager' || allowsLocalManagerPassword(req) ? passwords[role] : undefined;
+        role !== 'manager' || managerPasswordClaim(req) ? passwords[role] : undefined;
 
     const renderLogin = (req, res, role, status = 200, loginError = null) =>
         res.status(status).render(role === 'cashier' ? 'cashier-login' : role, {
@@ -123,9 +135,10 @@ function registerStaffGoogleAuth(app, { appOrigin, clientId, clientSecret, staff
             });
         });
 
-        if (role !== 'manager' || app.locals.localManagerPasswordEnabled) {
+        if (role !== 'manager' || managerPasswordEnabled) {
             app.post(`${home}/login`, limitStaffLogin(), async (req, res, next) => {
-                if (role === 'manager' && !allowsLocalManagerPassword(req)) return res.sendStatus(401);
+                const claim = role === 'manager' ? managerPasswordClaim(req) : `${role}PasswordVerified`;
+                if (!claim) return res.sendStatus(401);
                 if (hasAccess(req)) return res.redirect(303, home);
 
                 const expected = passwordFor(req, role);
@@ -143,7 +156,6 @@ function registerStaffGoogleAuth(app, { appOrigin, clientId, clientSecret, staff
                 if (!timingSafeEqual(hash, expected.hash)) {
                     return renderLogin(req, res, role, 401, 'Incorrect password.');
                 }
-                const claim = role === 'manager' ? 'localManagerPasswordVerified' : `${role}PasswordVerified`;
                 return startStaffSession(req, res, next, role, { [claim]: true });
             });
         }

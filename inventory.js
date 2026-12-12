@@ -63,7 +63,7 @@ function registerInventory(app, pool) {
         try {
             const [stock, usage, foodAndWater] = await Promise.all([
                 pool.query(
-                    `SELECT name, unit, quantity_on_hand, reorder_level, is_supply,
+                    `SELECT inventory_item_id, name, unit, quantity_on_hand, reorder_level, is_supply,
                             quantity_on_hand <= reorder_level AS low_stock
                      FROM inventoryitem
                      ORDER BY is_supply DESC, name`
@@ -98,11 +98,48 @@ function registerInventory(app, pool) {
             res.render('inventory', {
                 stock: stock.rows,
                 usage: usage.rows,
-                foodAndWater: foodAndWater.rows
+                foodAndWater: foodAndWater.rows,
+                restockedId: Number(req.query.restocked) || null,
+                stockErrorId: Number(req.query.stockError) || null
             });
         } catch (err) {
             console.error('Error loading inventory:', err);
             res.status(500).send('Server error loading inventory.');
+        }
+    });
+
+    // Add stock to an ingredient or supply without overwriting its current count.
+    app.post('/manager/inventory/:id/restock', async (req, res) => {
+        const itemId = Number(req.params.id);
+        const quantityText = String(req.body.quantity ?? '').trim();
+        const quantity = Number(quantityText);
+
+        if (!Number.isInteger(itemId) || itemId < 1) {
+            return res.status(404).send('Inventory item not found.');
+        }
+        if (
+            !/^\d+$/.test(quantityText) ||
+            !Number.isSafeInteger(quantity) ||
+            quantity < 1 ||
+            quantity > 1000000
+        ) {
+            return res.redirect(`/manager/inventory?stockError=${itemId}#stock-${itemId}`);
+        }
+
+        try {
+            const result = await pool.query(
+                `UPDATE inventoryitem
+                 SET quantity_on_hand = quantity_on_hand + $1
+                 WHERE inventory_item_id = $2`,
+                [quantity, itemId]
+            );
+            if (result.rowCount === 0) {
+                return res.status(404).send('Inventory item not found.');
+            }
+            return res.redirect(`/manager/inventory?restocked=${itemId}#stock-${itemId}`);
+        } catch (err) {
+            console.error('Error restocking inventory item:', err);
+            return res.status(500).send('Server error restocking inventory item.');
         }
     });
 }

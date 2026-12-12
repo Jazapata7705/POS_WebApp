@@ -157,7 +157,9 @@ registerStaffGoogleAuth(app, {
     clientId: process.env.GOOGLE_CLIENT_ID,
     clientSecret: process.env.GOOGLE_CLIENT_SECRET,
     staffPasswordHashes: {
-        manager: process.env.MANAGER_PASSWORD_HASH || process.env.CASHIER_PASSWORD_HASH,
+        manager: process.env.RENDER
+            ? process.env.CASHIER_PASSWORD_HASH
+            : process.env.MANAGER_PASSWORD_HASH || process.env.CASHIER_PASSWORD_HASH,
         kitchen: process.env.KITCHEN_PASSWORD_HASH,
         cashier: process.env.CASHIER_PASSWORD_HASH
     },

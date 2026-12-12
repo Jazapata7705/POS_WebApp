@@ -1393,6 +1393,45 @@ p {
     color: var(--pink-dark);
 }
 
+/* Five columns need more room than the 900px checkout layout. */
+.inventory-page {
+    width: min(1200px, 100%);
+}
+
+/* Keep "1464 each" on one line. */
+.inventory-table td {
+    white-space: nowrap;
+}
+
+.inventory-restock {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.inventory-restock input {
+    width: 6.5rem;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font: inherit;
+}
+
+.inventory-feedback {
+    margin: 0.35rem 0 0;
+    font-size: 0.875rem;
+    font-weight: 700;
+    white-space: normal;
+}
+
+.inventory-feedback-success {
+    color: #146c43;
+}
+
+.inventory-feedback-error {
+    color: #b02a37;
+}
+
 .kiosk-text-controls {
     display: flex;
     flex-wrap: wrap;
