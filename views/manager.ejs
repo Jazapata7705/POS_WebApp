@@ -104,6 +104,7 @@
             label: 'Manager',
             action: '/manager/auth/google',
             disabled: !googleConfigured,
+            passwordAction: passwordConfigured ? '/manager/login' : null,
             loginError
         }) %>
 
@@ -119,41 +120,7 @@
         );
     %>
 
-    <header class="navbar">
-        <a
-            class="logo"
-            href="/"
-            aria-label="Return to menu"
-            data-i18n-aria-label="Return to menu"
-        >Menu</a>
-
-        <%- include('partials/language-selector') %>
-
-        <nav
-            class="nav-links"
-            aria-label="Main"
-            data-i18n-aria-label="Main"
-        >
-            <a class="nav-link" href="/cashier" data-i18n="Cashier">Cashier</a>
-            <a class="nav-link" href="/manager/orders" data-i18n="Orders">
-                Orders
-            </a>
-
-            <a
-                class="nav-link"
-                href="/manager"
-                aria-current="page"
-                data-i18n="Manager"
-            >
-                Manager
-            </a>
-
-            <a class="nav-link" href="/manager/inventory" data-i18n="Inventory">Inventory</a>
-            <a class="nav-link" href="/manager/sales" data-i18n="Sales report">
-                Sales report
-            </a>
-        </nav>
-    </header>
+    <%- include('partials/manager-header', { activePage: '/manager' }) %>
 
     <main class="checkout-page">
         <section class="checkout-card" aria-labelledby="manager-heading">

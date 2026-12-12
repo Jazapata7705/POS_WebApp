@@ -1,0 +1,16 @@
+<header class="navbar">
+    <a class="logo" href="/" aria-label="Return to menu" data-i18n-aria-label="Return to menu">Menu</a>
+
+    <%- include('language-selector') %>
+
+    <nav class="nav-links" aria-label="Manager tools" data-i18n-aria-label="Manager tools">
+        <% for (const [path, label] of [
+            ['/manager/orders', 'Orders'],
+            ['/manager', 'Manager'],
+            ['/manager/inventory', 'Inventory'],
+            ['/manager/sales', 'Sales report']
+        ]) { %>
+            <a class="nav-link" href="<%= path %>" data-i18n="<%= label %>" <% if (activePage === path) { %>aria-current="page"<% } %>><%= label %></a>
+        <% } %>
+    </nav>
+</header>

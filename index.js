@@ -76,7 +76,7 @@ const ADD_ON_PRICES = {
 const MYSTERY_PRICE_CENTS = 850;
 const CUP_SIZE_PRICE_CENTS = { small: 0, medium: 50, large: 100 };
 const MYSTERY_CATEGORIES = ['Milk Tea', 'Fruit & Green Tea', 'Slush & Latte', 'Seasonal'];
-const SUGAR_LEVELS = ['0%', '25%', '50%', '75%', '100%'];
+const SUGAR_LEVELS = ['0%', '25%', '50%', '75%', '100%', '125%'];
 const ICE_LEVELS = ['No ice', 'Less ice', 'Regular ice', 'Extra ice'];
 const TEMPERATURES = ['Cold', 'Hot'];
 
@@ -157,6 +157,7 @@ registerStaffGoogleAuth(app, {
     clientId: process.env.GOOGLE_CLIENT_ID,
     clientSecret: process.env.GOOGLE_CLIENT_SECRET,
     staffPasswordHashes: {
+        manager: process.env.MANAGER_PASSWORD_HASH || process.env.CASHIER_PASSWORD_HASH,
         kitchen: process.env.KITCHEN_PASSWORD_HASH,
         cashier: process.env.CASHIER_PASSWORD_HASH
     },
@@ -178,7 +179,7 @@ for (const [home, hasAccess] of [
     });
 }
 
-const { recordSupplyUsage, registerInventory } = require('./inventory');
+const { recordInventoryUsage, registerInventory } = require('./inventory');
 registerInventory(app, pool);
 
 const { registerSalesReport } = require('./sales-report');
@@ -339,7 +340,8 @@ app.get('/kiosk', async (req, res) => {
             name: 'menu_items', 
             items: items,
             categories: categories, 
-            mysteryPriceCents: MYSTERY_PRICE_CENTS
+            mysteryPriceCents: MYSTERY_PRICE_CENTS,
+            sugarLevels: SUGAR_LEVELS
         };
 
         res.render('index', data);
@@ -823,11 +825,11 @@ async function handleOrder(req, res, customerAccountId = null) {
         );
 
         const orderId = orderRes.rows[0].order_id;
-        const supplyShortages = await recordSupplyUsage(client, orderId, requestedByItem);
-        if (supplyShortages.length) {
+        const inventoryShortages = await recordInventoryUsage(client, orderId, parsed);
+        if (inventoryShortages.length) {
             await client.query('ROLLBACK');
             return res.status(409).json({
-                error: 'Insufficient supply inventory: ' + supplyShortages.join(', ') + '.'
+                error: 'Insufficient ingredient or supply inventory: ' + inventoryShortages.join(', ') + '.'
             });
         }
 
@@ -1032,6 +1034,7 @@ async function renderRecentOrders(req, res) {
     try {
         const query_res = await pool.query(
             `SELECT o.order_id, o.total_cost, o.rewards_discount_cents, o.rewards_drinks_redeemed,
+                    o.completed_at IS NOT NULL AS done,
                     to_char(o.order_timestamp, 'Mon FMDD, YYYY FMHH12:MI AM') AS placed_at,
                     json_agg(json_build_object(
                         'name', m.name,
@@ -1045,7 +1048,7 @@ async function renderRecentOrders(req, res) {
              JOIN orderdetail d ON d.order_id = o.order_id
              JOIN menuitem m ON m.menu_item_id = d.menu_item_id
              GROUP BY o.order_id, o.order_timestamp, o.total_cost,
-                      o.rewards_discount_cents, o.rewards_drinks_redeemed
+                      o.rewards_discount_cents, o.rewards_drinks_redeemed, o.completed_at
              ORDER BY o.order_id DESC;`
         );
 
@@ -1056,6 +1059,7 @@ async function renderRecentOrders(req, res) {
             : query_res.rows.map(order => ({
                 order_id: order.order_id,
                 placed_at: order.placed_at,
+                done: order.done,
                 items: order.items.map(item => ({
                     name: item.name,
                     quantity: item.quantity,
@@ -1073,6 +1077,30 @@ async function renderRecentOrders(req, res) {
         res.status(500).send('Server error retrieving orders from database.');
     }
 }
+
+app.get('/api/orders/status', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const rawIds = req.query.ids;
+    if (typeof rawIds !== 'string' || !/^[0-9]{1,10}(,[0-9]{1,10}){0,24}$/.test(rawIds)) {
+        return res.status(400).json({ error: 'Provide up to 25 order IDs.' });
+    }
+    const ids = rawIds.split(',').map(Number);
+    if (ids.some(id => id > 2147483647)) {
+        return res.status(400).json({ error: 'Invalid order ID.' });
+    }
+
+    try {
+        const { rows } = await pool.query(
+            `SELECT order_id, completed_at IS NOT NULL AS done
+             FROM orders WHERE order_id = ANY($1::integer[])`,
+            [ids]
+        );
+        return res.json(rows);
+    } catch (err) {
+        console.error('Error loading order statuses:', err);
+        return res.status(500).json({ error: 'Could not load order statuses.' });
+    }
+});
 
 app.get('/orders', renderRecentOrders);
 app.get('/manager/orders', renderRecentOrders);
@@ -1308,7 +1336,8 @@ app.get('/cashier', async (req, res) => {
             vendor: process.env.VENDOR_NAME || '80s Bubble Tea',
             items: items,
             categories: categories,
-            todayCount: todayCount
+            todayCount: todayCount,
+            sugarLevels: SUGAR_LEVELS
         });
     } catch (err) {
         console.error('Error loading cashier interface:', err);

@@ -10,20 +10,15 @@
     <title>Recent Orders</title>
     <link rel="stylesheet" href="/css/style.css">
     <script src="/js/translation.js" defer></script>
+    <% if (!managerView) { %><script src="/js/order-status.js" defer></script><% } %>
 </head>
 <body>
-    <header class="navbar">
-        <% if (managerView) { %>
-            <span class="logo" data-i18n="Manager">Manager</span>
-
-            <nav class="nav-links" aria-label="Manager tools" data-i18n-aria-label="Manager tools">
-                <a class="nav-link" href="/manager/orders" aria-current="page" data-i18n="Orders">Orders</a>
-                <a class="nav-link" href="/manager" data-i18n="Manager">Manager</a>
-                <a class="nav-link" href="/manager/sales" data-i18n="Sales report">Sales report</a>
-            </nav>
-        <% } else { %>
+    <% if (managerView) { %>
+        <%- include('partials/manager-header', { activePage: '/manager/orders' }) %>
+    <% } else { %>
+        <header class="navbar">
             <a class="logo"
-               href="/"
+               href="/kiosk"
                aria-label="Return to menu"
                data-i18n-aria-label="Return to menu">Menu</a>
 
@@ -31,14 +26,14 @@
                 <a class="nav-link" href="/orders" aria-current="page" data-i18n="Orders">Orders</a>
                 <a href="/checkout" class="checkout-btn" data-i18n="Checkout">Checkout</a>
             </nav>
-        <% } %>
 
-        <%- include('partials/language-selector') %>
-    </header>
+            <%- include('partials/language-selector') %>
+        </header>
+    <% } %>
 
     <main class="checkout-page">
         <section class="checkout-card" aria-labelledby="orders-heading">
-            <a class="back-to-menu" href="/" data-i18n="← Back to menu">← Back to menu</a>
+            <a class="back-to-menu" href="<%= managerView ? '/' : '/kiosk' %>" data-i18n="← Back to menu">← Back to menu</a>
 
             <p class="eyebrow" data-i18n="Store view">Store view</p>
 
@@ -59,6 +54,12 @@
 
                                 <% if (managerView) { %>
                                     <strong><%= money(order.total_cost) %></strong>
+                                <% } else { %>
+                                    <span class="order-status" data-order-status-id="<%= order.order_id %>"
+                                          data-status="<%= order.done ? 'done' : 'in-progress' %>" role="status" aria-atomic="true">
+                                        <span data-status-label="in-progress" data-i18n="In progress"<% if (order.done) { %> hidden<% } %>>In progress</span>
+                                        <span data-status-label="done" data-i18n="Done"<% if (!order.done) { %> hidden<% } %>>Done</span>
+                                    </span>
                                 <% } %>
                             </div>
 

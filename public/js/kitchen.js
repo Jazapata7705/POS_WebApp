@@ -194,7 +194,7 @@ async function renderTicket(order) {
             }
 
             for (const addon of item.addons || []) {
-                const addonName = addon.replaceAll('-', ' ');
+                const addonName = addon === 'boba' ? 'Tapioca Pearls' : addon.replaceAll('-', ' ');
                 mods.push(await T(addonName));
             }
         }

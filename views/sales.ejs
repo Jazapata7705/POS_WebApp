@@ -19,25 +19,7 @@
 </head>
 
 <body>
-    <header class="navbar">
-        <span class="logo" data-i18n="Manager">Manager</span>
-
-        <nav class="nav-links" aria-label="Manager tools" data-i18n-aria-label="Manager tools">
-            <a class="nav-link" href="/manager/orders" data-i18n="Orders">Orders</a>
-            <a class="nav-link" href="/manager" data-i18n="Manager">Manager</a>
-
-            <a
-                class="nav-link"
-                href="/manager/sales"
-                aria-current="page"
-                data-i18n="Sales report"
-            >
-                Sales report
-            </a>
-        </nav>
-
-        <%- include('partials/language-selector') %>
-    </header>
+    <%- include('partials/manager-header', { activePage: '/manager/sales' }) %>
 
     <main class="sales-page">
         <h1 data-i18n="Sales report">Sales report</h1>

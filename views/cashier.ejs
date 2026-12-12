@@ -523,11 +523,10 @@
                 <label for="modalSugar" data-i18n="Sugar Level">Sugar Level</label>
 
                 <select id="modalSugar">
-                    <option value="0%">0%</option>
-                    <option value="25%">25%</option>
-                    <option value="50%">50%</option>
-                    <option value="75%">75%</option>
-                    <option value="100%" selected>100%</option>
+                    <% for (const level of sugarLevels) { %>
+                        <% const label = level === '125%' ? '125% (Extra sweetness)' : level; %>
+                        <option value="<%= level %>" data-i18n="<%= label %>" <% if (level === '100%') { %>selected<% } %>><%= label %></option>
+                    <% } %>
                 </select>
             </div>
 
@@ -548,7 +547,7 @@
                 <div class="addons-grid">
                     <label class="addon-option">
                         <input type="checkbox" name="modalAddon" value="boba" data-price="0.50">
-                        <span data-i18n="Boba">Boba</span> (+$0.50)
+                        <span data-i18n="Tapioca Pearls">Tapioca Pearls</span> (+$0.50)
                     </label>
 
                     <label class="addon-option">
@@ -1334,7 +1333,7 @@
                     }
 
                     (item.addons || []).forEach(addon => {
-                        originalTexts.push(addon.replaceAll('-', ' '));
+                        originalTexts.push(addon === 'boba' ? 'Tapioca Pearls' : addon.replaceAll('-', ' '));
                     });
                 }
             });
@@ -1446,7 +1445,7 @@
                 const translatedAddons = [];
 
                 for (const addon of item.addons || []) {
-                    const originalAddon = addon.replaceAll('-', ' ');
+                    const originalAddon = addon === 'boba' ? 'Tapioca Pearls' : addon.replaceAll('-', ' ');
 
                     translatedAddons.push(
                         language === 'en'

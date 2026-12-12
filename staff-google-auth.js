@@ -7,6 +7,8 @@ const passwordHashPattern = /^[a-f0-9]{32}:[a-f0-9]{128}$/i;
 const STAFF_EMAIL = 'reveille.bubbletea@gmail.com';
 const MANAGER_SESSION_MS = 15 * 60 * 1000;
 const CALLBACK_PATH = '/manager/auth/google/callback';
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const LOOPBACK_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 const STAFF = {
     manager: { home: '/manager', sessionMs: MANAGER_SESSION_MS },
@@ -19,7 +21,17 @@ function hasGoogleAccess(req, role) {
         req.session[`${role}Until`] > Date.now();
 }
 
-const hasManagerAccess = req => hasGoogleAccess(req, 'manager');
+function allowsLocalManagerPassword(req) {
+    return req.app.locals.localManagerPasswordEnabled &&
+        LOCAL_HOSTS.has(req.hostname) &&
+        LOOPBACK_ADDRESSES.has(req.socket.remoteAddress);
+}
+
+const hasManagerAccess = req => hasGoogleAccess(req, 'manager') || (
+    req.session?.localManagerPasswordVerified === true &&
+    req.session.managerUntil > Date.now() &&
+    allowsLocalManagerPassword(req)
+);
 function hasStaffAccess(req, role) {
     return hasManagerAccess(req) || hasGoogleAccess(req, role) || (
         role !== 'manager' &&
@@ -49,7 +61,13 @@ function startStaffSession(req, res, next, role, claims) {
 function registerStaffGoogleAuth(app, { appOrigin, clientId, clientSecret, staffPasswordHashes, limitStaffLogin, logout }) {
     const redirectUri = appOrigin + CALLBACK_PATH;
     const configured = Boolean(clientId && clientSecret);
-    const passwords = Object.fromEntries(['kitchen', 'cashier'].flatMap(role => {
+    const localOrigin = new URL(appOrigin);
+    app.locals.localManagerPasswordEnabled = process.env.NODE_ENV !== 'production' &&
+        !process.env.RENDER && localOrigin.protocol === 'http:' &&
+        LOCAL_HOSTS.has(localOrigin.hostname);
+    const passwordRoles = ['kitchen', 'cashier'];
+    if (app.locals.localManagerPasswordEnabled) passwordRoles.push('manager');
+    const passwords = Object.fromEntries(passwordRoles.flatMap(role => {
         const value = staffPasswordHashes[role];
         if (!passwordHashPattern.test(value ?? '')) return [];
 
@@ -57,12 +75,15 @@ function registerStaffGoogleAuth(app, { appOrigin, clientId, clientSecret, staff
         return [[role, { salt: Buffer.from(salt, 'hex'), hash: Buffer.from(hash, 'hex') }]];
     }));
 
-    const renderLogin = (res, role, status = 200, loginError = null) =>
+    const passwordFor = (req, role) =>
+        role !== 'manager' || allowsLocalManagerPassword(req) ? passwords[role] : undefined;
+
+    const renderLogin = (req, res, role, status = 200, loginError = null) =>
         res.status(status).render(role === 'cashier' ? 'cashier-login' : role, {
             [`${role}Unlocked`]: false,
             loginError,
             googleConfigured: configured,
-            passwordConfigured: Boolean(passwords[role])
+            passwordConfigured: Boolean(passwordFor(req, role))
         });
 
     for (const [role, { home }] of Object.entries(STAFF)) {
@@ -70,14 +91,14 @@ function registerStaffGoogleAuth(app, { appOrigin, clientId, clientSecret, staff
 
         app.get(`${home}/login`, (req, res) => {
             if (hasAccess(req)) return res.redirect(303, home);
-            if (!configured && !passwords[role]) {
-                return renderLogin(res, role, 503, 'Sign-in is unavailable.');
+            if (!configured && !passwordFor(req, role)) {
+                return renderLogin(req, res, role, 503, 'Sign-in is unavailable.');
             }
-            return renderLogin(res, role);
+            return renderLogin(req, res, role);
         });
 
         app.post(`${home}/auth/google`, limitStaffLogin(), (req, res, next) => {
-            if (!configured) return renderLogin(res, role, 503, 'Google sign-in is unavailable.');
+            if (!configured) return renderLogin(req, res, role, 503, 'Google sign-in is unavailable.');
             if (hasAccess(req)) return res.redirect(303, home);
 
             const state = randomBytes(32).toString('base64url');
@@ -102,26 +123,28 @@ function registerStaffGoogleAuth(app, { appOrigin, clientId, clientSecret, staff
             });
         });
 
-        if (role !== 'manager') {
+        if (role !== 'manager' || app.locals.localManagerPasswordEnabled) {
             app.post(`${home}/login`, limitStaffLogin(), async (req, res, next) => {
+                if (role === 'manager' && !allowsLocalManagerPassword(req)) return res.sendStatus(401);
                 if (hasAccess(req)) return res.redirect(303, home);
 
-                const expected = passwords[role];
-                if (!expected) return renderLogin(res, role, 503, 'Password sign-in is unavailable.');
+                const expected = passwordFor(req, role);
+                if (!expected) return renderLogin(req, res, role, 503, 'Password sign-in is unavailable.');
                 const password = req.body?.password;
                 if (typeof password !== 'string' ||
                     password.length === 0 ||
                     Buffer.byteLength(password, 'utf8') > 1024) {
-                    return renderLogin(res, role, 400, 'Enter a valid password.');
+                    return renderLogin(req, res, role, 400, 'Enter a valid password.');
                 }
 
                 const hash = await deriveKey(password, expected.salt, expected.hash.length, {
                     N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024
                 });
                 if (!timingSafeEqual(hash, expected.hash)) {
-                    return renderLogin(res, role, 401, 'Incorrect password.');
+                    return renderLogin(req, res, role, 401, 'Incorrect password.');
                 }
-                return startStaffSession(req, res, next, role, { [`${role}PasswordVerified`]: true });
+                const claim = role === 'manager' ? 'localManagerPasswordVerified' : `${role}PasswordVerified`;
+                return startStaffSession(req, res, next, role, { [claim]: true });
             });
         }
 
@@ -132,9 +155,9 @@ function registerStaffGoogleAuth(app, { appOrigin, clientId, clientSecret, staff
         res.set('Referrer-Policy', 'no-referrer');
         const attempt = req.session.staffOAuth;
         const role = Object.hasOwn(STAFF, attempt?.role) ? attempt.role : 'manager';
-        if (!configured) return renderLogin(res, role, 503, 'Google sign-in is unavailable.');
+        if (!configured) return renderLogin(req, res, role, 503, 'Google sign-in is unavailable.');
         if (!attempt || attempt.state !== req.query.state || attempt.expiresAt <= Date.now()) {
-            return renderLogin(res, role, 400, 'This sign-in request expired or is invalid. Start again.');
+            return renderLogin(req, res, role, 400, 'This sign-in request expired or is invalid. Start again.');
         }
 
         delete req.session.staffOAuth;
@@ -143,7 +166,7 @@ function registerStaffGoogleAuth(app, { appOrigin, clientId, clientSecret, staff
         });
 
         if (req.query.error || typeof req.query.code !== 'string' || !req.query.code) {
-            return renderLogin(res, role, 400, 'Google sign-in was cancelled or did not complete.');
+            return renderLogin(req, res, role, 400, 'Google sign-in was cancelled or did not complete.');
         }
 
         let profile;
@@ -175,11 +198,11 @@ function registerStaffGoogleAuth(app, { appOrigin, clientId, clientSecret, staff
             if (!userInfo.ok) throw new Error('Google user info request failed');
             profile = await userInfo.json();
         } catch {
-            return renderLogin(res, role, 502, 'Google sign-in failed. Try again.');
+            return renderLogin(req, res, role, 502, 'Google sign-in failed. Try again.');
         }
 
         if (profile?.email_verified !== true || profile.email !== STAFF_EMAIL) {
-            return renderLogin(res, role, 403, 'This Google account is not authorized for staff access.');
+            return renderLogin(req, res, role, 403, 'This Google account is not authorized for staff access.');
         }
 
         return startStaffSession(req, res, next, role, { [`${role}GoogleEmail`]: STAFF_EMAIL });

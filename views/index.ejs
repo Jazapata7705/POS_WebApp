@@ -20,7 +20,7 @@
 </head>
 <body data-page="menu">
     <header class="navbar">
-        <a class="logo" href="/" aria-label="Drink menu" data-i18n-aria-label="Drink menu">
+        <a class="logo" href="/" aria-label="POS portal" data-i18n-aria-label="POS portal">
             <span data-i18n="Menu">Menu</span>
         </a>
 
@@ -306,11 +306,10 @@
                     </label>
 
                     <select id="sugar-level" name="sugar" autofocus>
-                        <option value="0%">0%</option>
-                        <option value="25%">25%</option>
-                        <option value="50%">50%</option>
-                        <option value="75%">75%</option>
-                        <option value="100%" selected>100%</option>
+                        <% for (const level of sugarLevels) { %>
+                            <% const label = level === '125%' ? '125% (Extra sweetness)' : level; %>
+                            <option value="<%= level %>" data-i18n="<%= label %>" <% if (level === '100%') { %>selected<% } %>><%= label %></option>
+                        <% } %>
                     </select>
                 </div>
 
@@ -337,7 +336,7 @@
 
                     <div class="addon-options">
                         <label class="addon-option">
-                            <span><input type="checkbox" name="addons" value="boba"> <span data-i18n="Boba">Boba</span></span>
+                            <span><input type="checkbox" name="addons" value="boba"> <span data-i18n="Tapioca Pearls">Tapioca Pearls</span></span>
                             <strong>+$0.50</strong>
                         </label>
 

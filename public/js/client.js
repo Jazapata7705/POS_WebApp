@@ -2,7 +2,7 @@ const CART_KEY = 'drink-cart-v1';
 const CONFIRMED_ORDER_KEY = 'drink-confirmed-order-v1';
 
 const ADD_ONS = [
-    { id: 'boba', label: 'Boba', priceCents: 50 },
+    { id: 'boba', label: 'Tapioca Pearls', priceCents: 50 },
     { id: 'grass-jelly', label: 'Grass jelly', priceCents: 50 },
     { id: 'pudding', label: 'Pudding', priceCents: 50 },
     { id: 'aloe-vera', label: 'Aloe vera', priceCents: 50 },
