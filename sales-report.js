@@ -55,11 +55,11 @@ function registerSalesReport(app, pool) {
                 const defaults = await client.query(`
                     SELECT
                         to_char(
-                            CURRENT_DATE - 6,
+                            (CURRENT_TIMESTAMP AT TIME ZONE 'America/Chicago')::date - 6,
                             'YYYY-MM-DD'
                         ) AS start,
                         to_char(
-                            CURRENT_DATE,
+                            (CURRENT_TIMESTAMP AT TIME ZONE 'America/Chicago')::date,
                             'YYYY-MM-DD'
                         ) AS end
                 `);
@@ -77,8 +77,8 @@ function registerSalesReport(app, pool) {
                     COALESCE(SUM(total_cost), 0) AS revenue,
                     COALESCE(AVG(total_cost), 0) AS average_order
                 FROM orders
-                WHERE order_timestamp >= $1::date
-                  AND order_timestamp < $2::date + INTERVAL '1 day'
+                WHERE order_timestamp >= (($1::date::timestamp) AT TIME ZONE 'America/Chicago' AT TIME ZONE 'UTC')
+                  AND order_timestamp < (($2::date + INTERVAL '1 day') AT TIME ZONE 'America/Chicago' AT TIME ZONE 'UTC')
             `, params);
 
             // Include days with no orders.
@@ -93,8 +93,8 @@ function registerSalesReport(app, pool) {
                     INTERVAL '1 day'
                 ) AS days(day)
                 LEFT JOIN orders AS o
-                    ON o.order_timestamp >= days.day
-                   AND o.order_timestamp < days.day + INTERVAL '1 day'
+                    ON o.order_timestamp >= ((days.day) AT TIME ZONE 'America/Chicago' AT TIME ZONE 'UTC')
+                   AND o.order_timestamp < ((days.day + INTERVAL '1 day') AT TIME ZONE 'America/Chicago' AT TIME ZONE 'UTC')
                 GROUP BY days.day
                 ORDER BY days.day
             `, params);
@@ -109,8 +109,8 @@ function registerSalesReport(app, pool) {
                     ON d.order_id = o.order_id
                 JOIN menuitem AS m
                     ON m.menu_item_id = d.menu_item_id
-                WHERE o.order_timestamp >= $1::date
-                  AND o.order_timestamp < $2::date + INTERVAL '1 day'
+                WHERE o.order_timestamp >= (($1::date::timestamp) AT TIME ZONE 'America/Chicago' AT TIME ZONE 'UTC')
+                  AND o.order_timestamp < (($2::date + INTERVAL '1 day') AT TIME ZONE 'America/Chicago' AT TIME ZONE 'UTC')
                 GROUP BY m.menu_item_id, m.name
                 ORDER BY units DESC, revenue DESC, m.menu_item_id
             `, params);

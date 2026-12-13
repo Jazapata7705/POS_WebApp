@@ -798,6 +798,7 @@ async function handleOrder(req, res, customerAccountId = null) {
         const orderRes = await client.query(
             `INSERT INTO orders (
                 order_id,
+                order_timestamp,
                 customer_id,
                 customer_account_id,
                 rewards_account_id,
@@ -810,6 +811,7 @@ async function handleOrder(req, res, customerAccountId = null) {
             )
             SELECT
                 COALESCE(MAX(order_id), 0) + 1,
+                (CURRENT_TIMESTAMP AT TIME ZONE 'UTC'),
                 $1, $2, $3, $4, $5, $6, $7, $8, $9
             FROM orders
             RETURNING order_id`,
@@ -1037,7 +1039,8 @@ async function renderRecentOrders(req, res) {
         const query_res = await pool.query(
             `SELECT o.order_id, o.total_cost, o.rewards_discount_cents, o.rewards_drinks_redeemed,
                     o.completed_at IS NOT NULL AS done,
-                    to_char(o.order_timestamp, 'Mon FMDD, YYYY FMHH12:MI AM') AS placed_at,
+                    to_char((o.order_timestamp AT TIME ZONE 'UTC') AT TIME ZONE 'America/Chicago',
+                            'Mon FMDD, YYYY FMHH12:MI AM "CT"') AS placed_at,
                     json_agg(json_build_object(
                         'name', m.name,
                         'quantity', d.quantity,
@@ -1247,7 +1250,7 @@ app.get('/kitchen/orders', async (req, res) => {
     const [open, recent] = await Promise.all([
         pool.query(
             `SELECT o.order_id,
-                    EXTRACT(EPOCH FROM LOCALTIMESTAMP - o.order_timestamp)::int AS age_seconds,
+                    EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - o.order_timestamp)::int AS age_seconds,
                     o.started_at IS NOT NULL AS started,
                     json_agg(json_build_object(
                         'id', d.order_detail_id,
@@ -1270,12 +1273,12 @@ app.get('/kitchen/orders', async (req, res) => {
         ),
         pool.query(
             `SELECT o.order_id,
-                    EXTRACT(EPOCH FROM LOCALTIMESTAMP - o.completed_at)::int AS done_seconds_ago,
+                    EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - o.completed_at)::int AS done_seconds_ago,
                     string_agg(d.quantity || '× ' || m.name, ', ' ORDER BY d.order_detail_id) AS summary
              FROM orders o
              JOIN orderdetail d ON d.order_id = o.order_id
              JOIN menuitem m ON m.menu_item_id = d.menu_item_id
-             WHERE o.completed_at > LOCALTIMESTAMP - INTERVAL '1 hour'
+             WHERE o.completed_at > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - INTERVAL '1 hour'
              GROUP BY o.order_id, o.completed_at
              ORDER BY o.completed_at DESC
              LIMIT 10;`
@@ -1304,20 +1307,20 @@ function kitchenAction(path, sql) {
 }
 
 kitchenAction('/kitchen/orders/:id/start',
-    'UPDATE orders SET started_at = LOCALTIMESTAMP WHERE order_id = $1 AND completed_at IS NULL AND started_at IS NULL;');
+    `UPDATE orders SET started_at = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') WHERE order_id = $1 AND completed_at IS NULL AND started_at IS NULL;`);
 
 kitchenAction('/kitchen/orders/:id/complete',
-    'UPDATE orders SET completed_at = LOCALTIMESTAMP WHERE order_id = $1 AND completed_at IS NULL;');
+    `UPDATE orders SET completed_at = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') WHERE order_id = $1 AND completed_at IS NULL;`);
 
 // Recall a finished order; limited to the last hour so history can't be reopened
 kitchenAction('/kitchen/orders/:id/reopen',
     `UPDATE orders SET completed_at = NULL
-     WHERE order_id = $1 AND completed_at > LOCALTIMESTAMP - INTERVAL '1 hour';`);
+     WHERE order_id = $1 AND completed_at > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - INTERVAL '1 hour';`);
 
 // Check a single drink off (or back on) while its order is still open
 kitchenAction('/kitchen/items/:id/toggle',
     `UPDATE orderdetail d
-     SET completed_at = CASE WHEN d.completed_at IS NULL THEN LOCALTIMESTAMP END
+     SET completed_at = CASE WHEN d.completed_at IS NULL THEN (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') END
      FROM orders o
      WHERE d.order_detail_id = $1 AND o.order_id = d.order_id AND o.completed_at IS NULL;`);
 
@@ -1330,7 +1333,9 @@ app.get('/cashier', async (req, res) => {
 
         // Query total orders for today. 
         const count_res = await pool.query(
-            "SELECT COUNT(*) as count FROM orders WHERE DATE(order_timestamp) = CURRENT_DATE;"
+            `SELECT COUNT(*) as count FROM orders
+             WHERE order_timestamp >= (((CURRENT_TIMESTAMP AT TIME ZONE 'America/Chicago')::date::timestamp) AT TIME ZONE 'America/Chicago' AT TIME ZONE 'UTC')
+               AND order_timestamp < (((CURRENT_TIMESTAMP AT TIME ZONE 'America/Chicago')::date + INTERVAL '1 day') AT TIME ZONE 'America/Chicago' AT TIME ZONE 'UTC')`
         );
         const todayCount = parseInt(count_res.rows[0]?.count) || 0;
 

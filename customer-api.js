@@ -264,7 +264,8 @@ function registerCustomerApi(app, {
             const result = await pool.query(
                 `SELECT o.order_id AS "orderId",
                         ROUND(o.total_cost * 100)::integer AS "totalCents",
-                        to_char(o.order_timestamp, 'Mon FMDD, YYYY FMHH12:MI AM') AS "placedAt",
+                        to_char((o.order_timestamp AT TIME ZONE 'UTC') AT TIME ZONE 'America/Chicago',
+                            'Mon FMDD, YYYY FMHH12:MI AM "CT"') AS "placedAt",
                         COALESCE(
                             json_agg(json_build_object(
                                 'name', m.name,
